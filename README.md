@@ -1,6 +1,6 @@
 # Trading OS
 
-A private, local workstation for Indian cash equity research. Prices come from Upstox. Capital and executions are virtual. There is no broker trading client, payment API or way to unlock real orders. **Authenticated streaming is experimental and has not been verified in a live session.**
+A private, local workstation for Indian cash equity research. Upstox provides historical data and the optional streaming adapter. Kite Connect is an additional authenticated daily history source. Capital and executions are virtual. There is no broker trading client, payment API or way to unlock real orders. **Authenticated streaming is experimental and has not been verified in a live session.**
 
 ## Windows quick start
 
@@ -36,6 +36,14 @@ npm --prefix apps/web start
 4. Use Reports for a JSON snapshot, fill CSV in paise, or printable results. Daily prices, fees, balances and P&L in the API use integer paise. Live feed quotes and technical price indicators display rupees. No data is redistributed by this repository.
 5. Data center retrieves RBI, SEBI, BSE or NSE feeds on demand. Dates are shown at source precision. A missing publish time is never invented. Headlines and links are untrusted. Optional Local AI uses installed Ollama models on loopback port 11434. Use local weights only and disable cloud features in Ollama. No model downloads are required. Structured commentary cannot trigger a trade. Insufficient evidence produces NO VALID SIGNAL.
 
+## Research desk
+
+Open **Research** after loading verified histories. Select one dataset of at least 121 sessions for the main analysis. Add up to seven other instruments to compare allocation weights. Run study and inspect model errors, eligibility, holdout and cost stress. Enable automatic studies to analyse new or previously unstudied primary histories while the API remains open. Local model reviews require independently installed models. Research runs cannot change paper settings.
+
+For authenticated Kite history open Data center, choose NSE or BSE and dates, expand Kite Connect and enter the exact cash symbol, API key and access token. This route is experimental and has only been tested against an isolated contract fixture. Upstox remains the only implemented streaming transport.
+
+Read the [architecture and module contracts](docs/architecture.md), [API guide](docs/api.md), [security policy](SECURITY.md) and [model and skill registries](docs/registry.json).
+
 ## Experimental live paper mode
 
 Use only your authorised personal Upstox account and [official authentication flow](https://upstox.com/developer/api-documentation/authentication/). Obtain a current token locally. Never paste it into chat, logs, Git, URLs or a screenshot. In Data center select a liquid cash equity first, add up to 19 other supported instruments, enter the token and click Connect. A successful HTTP request alone does not mean the feed is live. Wait for a full subscription, valid exchange and receipt clocks, open segment and verified holiday calendar. Reconnect manually with a renewed token after an authentication failure.
@@ -51,6 +59,6 @@ Enable live paper explicitly after 35 consecutive complete minutes and pause his
 - Historical backtests use one instrument, next-bar market or one-session discounted limit entries, partial fills with cancelled residuals, conservative stop priority on ambiguous held bars, estimated per-side fees and slippage. Protective exits start after the entry bar. Daily volume is an ex-post participation approximation. Final holdings are marked to the final close. Long-only, no leverage. Basis-point limits are model assumptions. Gaps, fees and discontinuities can exceed planned losses.
 - Indicators include simple rolling RSI, first-observation seeded exponential smoothing, ATR, ADX, MACD, bands, trend, typical-price 20-bar volume-weighted average and regime estimates. Results can differ from broker charts. The benchmark is gross buy-and-hold. Three chronological flat-start evaluations and fixed-seed trade resampling estimate sensitivity. They do not establish future returns.
 - Live fills use displayed ask/bid, displayed size, prior minute volume and slippage. The [illustrative intraday cost schedule](https://zerodha.com/charges/) includes brokerage, exchange, SEBI, GST, STT and stamp charges rounded up to paise. It is an estimate independent of the data vendor. Exact broker statements, special security groups, delivery charges and overnight conversion are outside scope.
-- Missing pieces include verified live session and recovery tests, automated corporate action reconciliation, full exchange calendar exceptions, multi-symbol execution, historical intraday strategy execution, independent cross-provider checks, scheduled reports, fundamental filings extraction, a full agent/skill catalogue and model benchmarking. This is a review build.
+- Missing pieces include verified live session and recovery tests, automated corporate action reconciliation, full exchange calendar exceptions, multi-symbol execution, historical intraday strategy execution, independent cross-provider checks, scheduled reports, fundamental filings extraction, a larger specialised agent catalogue and independent language model accuracy benchmarks. This is a review build.
 
 See [provider notes](docs/providers.md) and [verification](docs/verification.md).

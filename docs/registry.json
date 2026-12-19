@@ -1,0 +1,41 @@
+{
+  "models": {
+    "Drift": "Expanding mean benchmark",
+    "Neighbours": "15 nearest standardised observations",
+    "Reversal agent": "Relative one-session reversal",
+    "Ridge": "Six factors \u00b7 L2 penalty 10",
+    "Trend agent": "Relative five-session momentum"
+  },
+  "skills": [
+    {
+      "agent": "Data steward",
+      "id": "quality",
+      "version": 1
+    },
+    {
+      "agent": "Distribution analyst",
+      "id": "statistics",
+      "version": 1
+    },
+    {
+      "agent": "Technical analyst",
+      "id": "indicators",
+      "version": 1
+    },
+    {
+      "agent": "Forecast evaluation",
+      "id": "models",
+      "version": 1
+    },
+    {
+      "agent": "Strategy validator",
+      "id": "discovery",
+      "version": 1
+    },
+    {
+      "agent": "Allocation analyst",
+      "id": "portfolio",
+      "version": 1
+    }
+  ]
+}

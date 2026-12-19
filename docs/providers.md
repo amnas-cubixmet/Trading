@@ -1,6 +1,6 @@
 # Data provider review
 
-Checked official materials on 19 December 2026. Terms, quotas, fees and product access can change. Only Upstox is wired into this client. No accounts, payments or subscriptions were created. Account-specific entitlements and latency need verification by the account holder. Do not redistribute market data or host this client as a service.
+Checked official materials on 19 December 2026. Terms, quotas, fees and product access can change. Upstox is integrated for history and streaming. Kite Connect has a separate authenticated daily history adapter. Its network behaviour is unverified. No accounts, payments or subscriptions were created. Account-specific entitlements and latency need verification by the account holder. Do not redistribute market data or host this client as a service.
 
 | Provider | Market data and cost findings | Access, limits and local fit |
 | --- | --- | --- |

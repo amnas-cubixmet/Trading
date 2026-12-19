@@ -38,13 +38,9 @@ def check(s, bar, prev, price, qty):
     if qty <= 0 or qty > size(s, price):
         return "SIZE"
     amount = qty * price
-    costs = fee(amount, c) + qty * max(0, price - bar["open"])
     if amount + fee(amount, c) > s["cash"]:
         return "CASH"
-    if (
-        costs * 10000 + amount * c["stop_bp"] + fee(amount, c) * 10000
-        >= s["equity"] * c["daily_bp"]
-    ):
+    if not budget(s, price, qty, bar["open"]):
         return "DAILY_LIMIT"
     return "APPROVED"
 
@@ -66,3 +62,48 @@ def intraday_charges(amount, buy, exchange):
         stt=0 if buy else part(amount, 2500),
         stamp=part(amount, 300) if buy else 0,
     )
+
+
+def budget(s, price, quantity, open_price):
+    """Worst planned stop loss plus friction against remaining daily capacity."""
+    cfg = s["config"]
+    amount = price * quantity
+    planned = amount * cfg["stop_bp"] + 10000 * (
+        2 * fee(amount, cfg) + quantity * max(0, price - open_price)
+    )
+    opening = s.get("opening", s["equity"])
+    remaining = opening * cfg["daily_bp"] - 10000 * max(0, opening - s["equity"])
+    return planned < remaining
+
+
+def reconcile_live(s):
+    """Rebuild long position and cash independently from committed executions."""
+    qty = fees = 0
+    cash = s["config"]["capital"] * 100
+    seen = set()
+    for f in s["fills"]:
+        if (
+            f["id"] in seen
+            or f["id"] < 1
+            or f["id"] > len(s["orders"])
+            or f["side"] not in ("Buy", "Sell")
+            or min(f["qty"], f["price"]) <= 0
+            or f["fee"] < 0
+        ):
+            raise ValueError("Invalid execution record")
+        order = s["orders"][f["id"] - 1]
+        if (
+            order["id"] != f["id"]
+            or order["side"] != f["side"]
+            or "Risk Approved" not in order["history"]
+        ):
+            raise ValueError("Missing risk decision")
+        seen.add(f["id"])
+        delta = f["qty"] if f["side"] == "Buy" else -f["qty"]
+        qty += delta
+        cash -= delta * f["price"] + f["fee"]
+        fees += f["fee"]
+        if qty < 0 or cash < 0:
+            raise ValueError("Invalid long ledger")
+    if (qty, cash, fees) != (s["qty"], s["cash"], s["fees"]):
+        raise ValueError("Live ledger mismatch")

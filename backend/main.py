@@ -194,6 +194,11 @@ class Command(BaseModel):
 
 @app.post(prefix + "/control")
 def command(x: Command):
+    with stream.lock:
+        return apply_command(x)
+
+
+def apply_command(x: Command):
     global fault
     if x.action in ("start", "step", "reset") and stream.armed:
         raise ValueError("Pause live paper before replay")
@@ -381,7 +386,11 @@ def archived(key: int):
 @app.get(prefix + "/models")
 def models():
     try:
-        return Ollama().models()
+        runner = Ollama()
+        try:
+            return runner.models()
+        finally:
+            runner.client.close()
     except Exception:
         raise HTTPException(503, "Ollama offline") from None
 
@@ -411,6 +420,8 @@ def review(x: Review):
         )
     else:
         with st.transaction() as db:
+            if not db.execute("select 1 from state").fetchone():
+                return {"conclusion": "NO VALID SIGNAL"}
             s = st.read(db)
             rows = st.rows(db, s["symbol"], s["config"])[: s["i"]]
             if len(rows) < 35:
@@ -424,7 +435,20 @@ def review(x: Review):
                 signal=s["signal"],
             )
     try:
-        answer = Ollama().review(x.model, metrics)
+        runner = Ollama()
+        try:
+            answer = runner.review(x.model, metrics)
+        finally:
+            runner.client.close()
+        if x.live:
+            current = stream.snapshot()["quotes"]
+            if (
+                not current
+                or current[0]["classification"] != "LIVE"
+                or current[0]["key"] != q["key"]
+                or time.time() - q["ltt"] > 3
+            ):
+                return {"conclusion": "NO VALID SIGNAL", "freshness": "STALE"}
         return dict(
             **metrics,
             source="Upstox" if x.live else rows[-1]["provider"],

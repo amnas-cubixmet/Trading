@@ -230,3 +230,76 @@ def test_api_isolation(lab):
                 "/api/v1/kite/history", headers=headers, json={"token": "private"}
             ).text
         )
+
+
+def test_live_stream_to_ledger(lab, monkeypatch):
+    from datetime import datetime
+
+    from backend.engine import Config
+    from backend.live import Stream
+    from backend.provider import IST
+    from backend.risk import reconcile_live
+
+    with store.transaction() as db:
+        store.fresh(db, "a", Config().model_dump(), 100)
+    stream = Stream()
+    stream.items = [dict(key="a", kind="EQ", exchange="NSE")]
+    stream.healthy = lambda: True
+    stream.classification = lambda q: "LIVE"
+    start = int(datetime(2026, 12, 18, 10, 0, tzinfo=IST).timestamp())
+
+    def push(i):
+        price = 100 + i // 60 * 0.05
+        stream.update(
+            dict(
+                key="a",
+                ltt=start + i,
+                received=start + i,
+                volume=100000 + i * 200,
+                exchange="NSE",
+                ltp=price,
+                depth=[
+                    dict(bid=price - 0.01, ask=price + 0.01, bidQty=500, askQty=500)
+                ],
+            )
+        )
+
+    for i in range(0, 36 * 60 + 1, 2):
+        push(i)
+    assert len(stream.bars) == 35
+    stream.arm(10000)
+    push(2162)
+    push(2162)
+    assert len(jobs.dashboard()["decisions"]) == 1
+    paper = stream.snapshot()["paper"]
+    reconcile_live(paper)
+    assert paper["qty"] > 0 and len(paper["fills"]) == 1
+    assert paper["orders"][0]["evidence"]["bar"]["minute"] < start + 2162
+    stream.healthy = lambda: False
+    stream.watchdog()
+    assert not stream.armed
+    paper["cash"] += 1
+    with pytest.raises(ValueError):
+        reconcile_live(paper)
+
+
+def test_remaining_daily_capacity():
+    from backend.engine import Config, account
+    from backend.risk import budget
+
+    s = account("a", Config().model_dump())
+    s.update(opening=1000000, equity=991000)
+    assert not budget(s, 10000, 10, 10000)
+    assert budget(s, 10000, 1, 10000)
+
+
+def test_exported_contracts(tmp_path):
+    from pathlib import Path
+
+    from scripts.contracts import export
+
+    export(tmp_path)
+    for name in ["schema.sql", "registry.json", "openapi.json"]:
+        assert (Path("docs") / name).read_text(encoding="utf-8") == (
+            tmp_path / name
+        ).read_text(encoding="utf-8")

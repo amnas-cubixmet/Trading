@@ -14,6 +14,7 @@ from .engine import Config, account, execute, signal, submit
 from .market import features
 from .provider import API, IST, get, now, resolve
 from .quote_pb2 import Packet
+from .risk import reconcile_live
 from .technical import indicators
 
 
@@ -142,6 +143,8 @@ def transact(s, q, bars):
     if buy:
         s["entryMinute"] = minute
     s.update(last=q["ltt"], equity=s["cash"] + s["qty"] * mark)
+    s["drawdown"] = 100 * (1 - s["equity"] / s["peak"])
+    s["maxDD"] = max(s["maxDD"], s["drawdown"])
     if (
         s["cash"] < 0
         or s["qty"] < 0
@@ -177,12 +180,16 @@ class Stream:
             self.items = []
 
     def start(self, keys, token):
-        items = [resolve(k) for k in dict.fromkeys(keys)]
-        self.disconnect()
         with self.lock:
+            self.disconnect()
+            self.cancel = threading.Event()
+            ticket = self.cancel
+        items = [resolve(k) for k in dict.fromkeys(keys)]
+        with self.lock:
+            if ticket.is_set() or self.cancel is not ticket:
+                raise ValueError("Subscription superseded")
             self.items = items
             self.info = "Authorising"
-            self.cancel = threading.Event()
             threading.Thread(
                 target=self.loop, args=(items, token, self.cancel), daemon=True
             ).start()
@@ -265,9 +272,18 @@ class Stream:
                 if a["status"] in ("Stopped", "Fault", "Running"):
                     raise ValueError("Unlock or pause replay")
                 key = self.items[0]["key"]
+                quote = self.quotes.get(key)
+                if (
+                    not quote
+                    or not quote["depth"]
+                    or not quote["volume"]
+                    or int(quote["ltt"] // 60) * 60 - self.bars[-1]["minute"] != 60
+                ):
+                    raise ValueError("Depth, volume or last completed bar unavailable")
                 record = db.execute("select body from live where id=1").fetchone()
                 if record:
                     s = json.loads(record[0])
+                    reconcile_live(s)
                     if s["symbol"] != key or s["config"]["capital"] != capital:
                         raise ValueError(
                             "Resume existing paper account with same instrument and capital"
@@ -353,10 +369,23 @@ class Stream:
                 s = json.loads(
                     db.execute("select body from live where id=1").fetchone()[0]
                 )
+                if s["symbol"] != q["key"]:
+                    raise ValueError("Instrument mismatch")
                 before = len(s["orders"])
                 self.decision = transact(s, q, self.bars)
                 minute = int(q["ltt"] // 60)
                 order_id = len(s["orders"]) if len(s["orders"]) > before else None
+                if order_id:
+                    reconcile_live(s)
+                    s["orders"][-1]["evidence"] = {
+                        "provider": "Upstox",
+                        "ltt": q["ltt"],
+                        "received": q["received"],
+                        "instrument": q["key"],
+                        "best": q["depth"][0],
+                        "ltp": q["ltp"],
+                        "bar": self.bars[-1],
+                    }
                 if order_id or s.get("event") != [minute, self.decision]:
                     s["event"] = [minute, self.decision]
                     db.execute(
