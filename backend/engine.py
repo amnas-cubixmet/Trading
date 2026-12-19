@@ -1,7 +1,9 @@
 """Chronological daily replay. All money in integer paise."""
 
 from typing import Literal
-from pydantic import BaseModel, Field, ConfigDict, model_validator
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
 from .risk import check, fee, size
 
 

@@ -1,7 +1,8 @@
-import numpy as np
 import httpx
+import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
-from .engine import run, report
+
+from .engine import report, run
 
 
 def compare(name, cfg, data, n):

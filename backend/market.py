@@ -1,6 +1,9 @@
-import csv, io, math, random
+import csv
+import io
+import math
+import random
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
-from datetime import date, timedelta, datetime, timezone
 
 
 def parse(raw):
@@ -8,7 +11,7 @@ def parse(raw):
     if reader.fieldnames is None:
         raise ValueError("Missing header")
     reader.fieldnames = [k.strip().lower() for k in reader.fieldnames]
-    if sorted(reader.fieldnames) != sorted("date open high low close volume".split()):
+    if sorted(reader.fieldnames) != sorted(["date", "open", "high", "low", "close", "volume"]):
         raise ValueError("Use date,open,high,low,close,volume")
     out = []
     today = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
