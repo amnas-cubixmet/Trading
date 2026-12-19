@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import provider
+from . import kite, provider
 from . import store as st
 from .engine import Config, report, run
 from .lab import jobs
@@ -85,6 +85,7 @@ async def lifespan(app):
 
 app = FastAPI(title="Trading OS", version="1.1", lifespan=lifespan)
 app.include_router(jobs.router)
+app.post(prefix + "/kite/history", tags=["Market data"])(kite.history)
 
 
 @app.middleware("http")
@@ -426,7 +427,7 @@ def review(x: Review):
         answer = Ollama().review(x.model, metrics)
         return dict(
             **metrics,
-            source="Upstox",
+            source="Upstox" if x.live else rows[-1]["provider"],
             timestamp=provider.now().isoformat(),
             risk="Gaps, spread, stale input and model error",
             conclusion="Research only",

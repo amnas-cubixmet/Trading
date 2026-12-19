@@ -46,8 +46,13 @@ with sync_playwright() as pw:
     click("Strategy lab")
     click("Create paper account")
     expect(page.get_by_text("100 / 249", exact=False)).to_be_visible()
+    click("Research")
+    click("Run study")
+    expect(page.get_by_text("Walk-forward evaluation")).to_be_visible()
+    expect(page.get_by_text("Strategy discovery")).to_be_visible()
     page.set_viewport_size({"width": 360, "height": 800})
     for tab in [
+        "Research",
         "Portfolio",
         "Reports",
         "Data center",

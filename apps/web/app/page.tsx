@@ -17,7 +17,9 @@ import {
   ShieldCheck,
   FileChartLine,
   Radio,
+  Microscope,
 } from "lucide-react";
+import { Desk } from "./desk";
 import { Plot } from "./chart";
 const api = "http://127.0.0.1:8000/api/v1/";
 const tabs = [
@@ -30,6 +32,7 @@ const tabs = [
   "Local AI",
   "System",
   "Learn",
+  "Research",
 ];
 const icons = [
   ChartCandlestick,
@@ -41,6 +44,7 @@ const icons = [
   BrainCircuit,
   Activity,
   BookOpen,
+  Microscope,
 ];
 const money = (v: number) =>
   v == null
@@ -496,6 +500,51 @@ function Center({ s, act, go, pick, seek, feed }: any) {
           {feed ? (feed.storage / 1048576).toFixed(2) + " MB" : "unavailable"} ·
           API cooldown {feed ? feed.cooldown + " s" : "unavailable"}
         </p>
+        <details>
+          <summary>Kite Connect · authenticated daily history</summary>
+          <p>
+            Use the exchange and dates above. Your API key and access token are
+            sent to the local service only for this request. Requires your own
+            data entitlement.
+          </p>
+          <form
+            className="row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const form = e.currentTarget;
+              const fields = Object.fromEntries(new FormData(form));
+              form.reset();
+              task(async () => {
+                const a = await request("kite/history", {
+                  ...fields,
+                  exchange,
+                  first,
+                  last,
+                });
+                pick(a.symbol);
+                seek(Math.min(100, Math.floor(a.count / 2) + 2));
+                go(s.unavailable ? 0 : 1);
+              });
+            }}
+          >
+            <input required name="symbol" placeholder="Exact cash symbol" />
+            <input
+              autoComplete="off"
+              required
+              name="apiKey"
+              type="password"
+              placeholder="Kite API key"
+            />
+            <input
+              autoComplete="off"
+              required
+              name="token"
+              type="password"
+              placeholder="Kite access token"
+            />
+            <button disabled={pending}>Fetch Kite history</button>
+          </form>
+        </details>
         {s.markets && (
           <Table
             head="Local dataset|Source|Bars|Last date|Update"
@@ -506,7 +555,7 @@ function Center({ s, act, go, pick, seek, feed }: any) {
               m.last,
               <button
                 key={m.symbol}
-                disabled={pending}
+                disabled={pending || m.source.startsWith("Kite")}
                 onClick={() =>
                   task(async () => {
                     const fresh = await request("extend", { symbol: m.symbol });
@@ -938,6 +987,7 @@ export default function Page() {
                 " IST"}
           </span>
           <button onClick={() => go(4)}>Market connections</button>
+          <button onClick={() => go(9)}>Open research</button>
         </div>
         {error && (
           <p role="alert" className="red">
@@ -956,6 +1006,15 @@ export default function Page() {
               Check health & unlock
             </button>
           </section>
+        )}
+        {tab === 9 && (
+          <Desk
+            markets={s.markets}
+            current={s.symbol}
+            api={request}
+            Table={Table}
+            Stats={Stats}
+          />
         )}
         {tab === 0 && (
           <>

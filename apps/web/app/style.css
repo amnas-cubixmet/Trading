@@ -378,3 +378,54 @@ code {
     padding: 3px;
   }
 }
+.choices {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  max-height: 196px;
+  overflow: auto;
+}
+.choices button {
+  text-align: left;
+  flex-wrap: wrap;
+}
+.finding {
+  border-left: 3px solid #eab866;
+  background: #202530;
+  color: #f6cf86;
+  padding: 14px;
+  line-height: 1.65;
+}
+.finding p {
+  margin: 4px 0 0;
+}
+.weight {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2fr 72px;
+  gap: 14px;
+  align-items: center;
+  margin: 16px 0;
+}
+.weight b {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.weight span {
+  text-align: right;
+}
+details {
+  margin: 16px 0;
+}
+summary {
+  color: #88bbfc;
+  cursor: pointer;
+}
+.desk h2 {
+  letter-spacing: 0.1px;
+}
+.desk select {
+  min-width: 0;
+}
+.desk section {
+  overflow-wrap: anywhere;
+}

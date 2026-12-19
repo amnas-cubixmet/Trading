@@ -160,7 +160,7 @@ def warehouse(item, bars):
     with st.transaction() as db:
         if db.execute("select 1 from markets where name=?", (name,)).fetchone():
             name += " · " + path.stem[:8]
-        st.dataset(db, name, bars, "Upstox • HISTORICAL")
+        st.dataset(db, name, bars, bars[0]["provider"] + " • HISTORICAL")
         if not db.execute("select 1 from state").fetchone():
             st.fresh(db, name, st.Config().model_dump(), min(100, len(bars) // 2 + 2))
         else:
@@ -330,6 +330,8 @@ def extend(name):
     if not record or hashlib.sha256(record[0].encode()).hexdigest() != record[1]:
         raise ValueError("Unknown or damaged dataset")
     rows = json.loads(record[0])
+    if rows[0]["provider"] != "Upstox":
+        raise ValueError("Refresh Kite history with a new authenticated request")
     start = max(0, len(rows) - 40)
     item, new = history(
         rows[-1]["instrument"],
