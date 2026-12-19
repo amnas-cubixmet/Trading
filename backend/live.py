@@ -193,6 +193,15 @@ class Stream:
             time.time(),
         )
 
+    def watchdog(self):
+        with self.lock:
+            if self.armed and (
+                not self.healthy()
+                or not self.items
+                or self.classification(self.items[0]) != "LIVE"
+            ):
+                self.armed = False
+
     def snapshot(self):
         with self.lock:
             quotes = [
@@ -243,6 +252,8 @@ class Stream:
                     "Need fresh cash quotes and 35 consecutive completed minutes"
                 )
             with st.transaction() as db:
+                if not db.execute("select 1 from state").fetchone():
+                    raise ValueError("Create historical account first")
                 a = st.read(db)
                 if a["status"] in ("Stopped", "Fault", "Running"):
                     raise ValueError("Unlock or pause replay")
@@ -263,7 +274,14 @@ class Stream:
 
     def update(self, q):
         prev = self.quotes.get(q["key"])
-        if prev and q["ltt"] <= prev["ltt"]:
+        if prev and q["ltt"] < prev["ltt"]:
+            self.armed = False
+            self.bars = []
+            self.current = None
+            return
+        if prev and q["ltt"] == prev["ltt"]:
+            if q["ltp"] != prev["ltp"]:
+                self.armed = False
             return
         self.quotes[q["key"]] = q
         if q["key"] != self.items[0]["key"]:
@@ -276,7 +294,7 @@ class Stream:
         minute = int(q["ltt"] // 60) * 60
         price = round(q["ltp"] * 100)
         volume = q["volume"] or 0
-        if prev and (volume < (prev["volume"] or 0) or q["ltt"] - prev["ltt"] > 5):
+        if prev and (volume < (prev["volume"] or 0) or q["ltt"] - prev["ltt"] > 3):
             self.armed = False
             self.bars = []
             self.current = None
@@ -313,6 +331,9 @@ class Stream:
                 volume=b["volume"] + delta,
                 received=q["received"],
             )
+        if self.armed and (not q["depth"] or volume <= 0):
+            self.armed = False
+            self.decision = "MISSING DEPTH OR VOLUME"
         if self.armed:
             with st.transaction() as db:
                 if (
@@ -326,6 +347,12 @@ class Stream:
                     db.execute("select body from live where id=1").fetchone()[0]
                 )
                 self.decision = transact(s, q, self.bars)
+                if self.decision in (
+                    "INVALID BOOK",
+                    "STALE",
+                    "DAILY LIMIT",
+                ) or self.decision.startswith("Rejected"):
+                    self.armed = False
                 db.execute("update live set body=? where id=1", (json.dumps(s),))
 
     def loop(self, items, token, cancel):

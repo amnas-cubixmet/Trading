@@ -276,6 +276,17 @@ function Center({ s, act, go, pick, seek, feed }: any) {
     [pending, working] = useState(false),
     [news, articles] = useState<any[]>([]),
     [capital, setCapital] = useState(10000);
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("watchlist") || "[]");
+      if (Array.isArray(saved)) select(saved);
+    } catch {}
+  }, []);
+  useEffect(() => {
+    try {
+      localStorage.setItem("watchlist", JSON.stringify(keys));
+    } catch {}
+  }, [keys]);
   const token = useRef<HTMLInputElement>(null);
   const date = (offset: number) =>
     new Date(Date.now() - offset * 86400000).toISOString().slice(0, 10);
@@ -454,14 +465,55 @@ function Center({ s, act, go, pick, seek, feed }: any) {
             <Plot s={chart} />
           </>
         )}
+        <label>
+          Verify a daily CSV against Upstox · date,open,high,low,close,volume
+          <input
+            type="file"
+            accept=".csv"
+            disabled={pending || !keys.length}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file)
+                task(async () => {
+                  if (file.size > 750000) throw Error("CSV too large");
+                  const a = await request("import", {
+                    key: keys[0],
+                    csv: await file.text(),
+                  });
+                  pick(a.symbol);
+                  seek(Math.min(100, Math.floor(a.count / 2) + 2));
+                  go(s.unavailable ? 0 : 1);
+                });
+            }}
+          />
+        </label>
+        <p>
+          Parquet storage{" "}
+          {feed ? (feed.storage / 1048576).toFixed(2) + " MB" : "unavailable"} ·
+          API cooldown {feed ? feed.cooldown + " s" : "unavailable"}
+        </p>
         {s.markets && (
           <Table
-            head="Local dataset|Source|Bars|Last date"
+            head="Local dataset|Source|Bars|Last date|Update"
             rows={s.markets.map((m: any) => [
               m.symbol,
               m.source,
               m.count,
               m.last,
+              <button
+                key={m.symbol}
+                disabled={pending}
+                onClick={() =>
+                  task(async () => {
+                    const fresh = await request("extend", { symbol: m.symbol });
+                    pick(fresh.symbol);
+                    seek(Math.min(100, fresh.count - 1));
+                    go(1);
+                  })
+                }
+              >
+                Refresh
+              </button>,
             ])}
           />
         )}

@@ -34,6 +34,7 @@ def worker(done):
     next_tick = 0
     while not done.wait(0.15):
         try:
+            stream.watchdog()
             with st.transaction() as db:
                 if not db.execute("select 1 from state").fetchone():
                     heartbeat = time.monotonic()
@@ -187,7 +188,11 @@ class Command(BaseModel):
 @app.post(prefix + "/control")
 def command(x: Command):
     global fault
+    if x.action in ("start", "step", "reset") and stream.armed:
+        raise ValueError("Pause live paper before replay")
     with st.transaction() as db:
+        if not db.execute("select 1 from state").fetchone():
+            raise ValueError("DATA UNAVAILABLE")
         s = st.read(db)
         if s["session"] != x.session or (
             x.action not in ("pause", "note") and s["version"] != x.version
@@ -301,7 +306,11 @@ def connect(x: Subscription):
 
 @app.get(prefix + "/feed")
 def feed():
-    return stream.snapshot()
+    return dict(
+        **stream.snapshot(),
+        storage=sum(p.stat().st_size for p in st.ROOT.glob("warehouse/*.parquet")),
+        cooldown=max(0, round(provider.deadline - time.monotonic(), 1)),
+    )
 
 
 class Enable(BaseModel):
@@ -428,3 +437,22 @@ class Chart(History):
 @app.post(prefix + "/monitor")
 def monitor(x: Chart):
     return provider.monitor(x.key, x.first, x.last, x.interval)
+
+
+class Extension(BaseModel):
+    symbol: str
+
+
+@app.post(prefix + "/extend")
+def extend(x: Extension):
+    return provider.extend(x.symbol)
+
+
+class LocalFile(BaseModel):
+    key: str
+    csv: str = Field(max_length=750000)
+
+
+@app.post(prefix + "/import")
+def verify_csv(x: LocalFile):
+    return provider.verified_file(x.key, x.csv)

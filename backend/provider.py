@@ -291,3 +291,44 @@ def monitor(key, first, last, interval):
         instrument=key,
         interval=interval,
     )
+
+
+def extend(name):
+    """Refresh overlap so revisions cannot silently splice into an older price basis."""
+    with st.transaction() as db:
+        record = db.execute(
+            "select bars,digest from markets where name=?", (name,)
+        ).fetchone()
+    if not record or hashlib.sha256(record[0].encode()).hexdigest() != record[1]:
+        raise ValueError("Unknown or damaged dataset")
+    rows = json.loads(record[0])
+    start = max(0, len(rows) - 40)
+    item, new = history(
+        rows[-1]["instrument"],
+        datetime.fromisoformat(rows[start]["exchangeTime"]).date(),
+        now().date() - timedelta(days=1),
+    )
+    fields = ["time", "open", "high", "low", "close", "volume"]
+    if len(new) < 40 or any(
+        old[k] != fresh[k] for old, fresh in zip(rows[start:], new) for k in fields
+    ):
+        raise ValueError(
+            "History revised. Review corporate actions and download a fresh range."
+        )
+    if len(new) == 40:
+        raise ValueError("No new sessions available")
+    return warehouse(item, (rows + new[40:])[-5000:])
+
+
+def verified_file(key, raw):
+    supplied = parse(raw)
+    item, actual = history(
+        key,
+        datetime.fromisoformat(supplied[0]["time"]).date(),
+        datetime.fromisoformat(supplied[-1]["time"]).date(),
+    )
+    if len(supplied) != len(actual) or any(
+        any(a[k] != v for k, v in b.items()) for a, b in zip(actual, supplied)
+    ):
+        raise ValueError("File does not match Upstox. No data stored.")
+    return warehouse(item, actual)
