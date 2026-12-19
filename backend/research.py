@@ -63,6 +63,9 @@ class Ollama:
             for m in self.client.get("/api/tags", timeout=2)
             .raise_for_status()
             .json()["models"]
+            if not m.get("remote_host")
+            and not m.get("remote_model")
+            and "cloud" not in m["name"].lower()
         ]
 
     def review(self, model, metrics):

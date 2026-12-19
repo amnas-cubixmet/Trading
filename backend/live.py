@@ -102,6 +102,7 @@ def transact(s, q, bars):
     s["peak"] = max(s["peak"], s["equity"])
     s["drawdown"] = 100 * (1 - s["equity"] / s["peak"])
     cfg = s["config"]
+    s["maxDD"] = max(s["maxDD"], s["drawdown"])
     decision = signal(bars, len(bars) - 1, cfg, s["qty"])
     reason = "Trend"
     if s["qty"] and (
@@ -120,6 +121,12 @@ def transact(s, q, bars):
         return "ENTRY BLOCKED"
     if buy and (s["opening"] - s["equity"]) * 10000 >= s["opening"] * cfg["daily_bp"]:
         return "DAILY LIMIT"
+    if buy:
+        remaining = (
+            s["opening"] * cfg["daily_bp"] - max(0, s["opening"] - s["equity"]) * 10000
+        )
+        if remaining <= s["equity"] * cfg["risk_bp"]:
+            return "DAILY LIMIT"
     base = round(d["ask" if buy else "bid"] * 100)
     b = dict(
         time=clock.isoformat(),
@@ -346,7 +353,27 @@ class Stream:
                 s = json.loads(
                     db.execute("select body from live where id=1").fetchone()[0]
                 )
+                before = len(s["orders"])
                 self.decision = transact(s, q, self.bars)
+                minute = int(q["ltt"] // 60)
+                order_id = len(s["orders"]) if len(s["orders"]) > before else None
+                if order_id or s.get("event") != [minute, self.decision]:
+                    s["event"] = [minute, self.decision]
+                    db.execute(
+                        "INSERT INTO decisions(at,instrument,exchange_time,outcome,equity,cash,qty,fees,drawdown,order_id) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                        (
+                            time.time(),
+                            q["key"],
+                            q["ltt"],
+                            self.decision,
+                            s["equity"],
+                            s["cash"],
+                            s["qty"],
+                            s["fees"],
+                            s["drawdown"],
+                            order_id,
+                        ),
+                    )
                 if self.decision in (
                     "INVALID BOOK",
                     "STALE",

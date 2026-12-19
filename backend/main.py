@@ -18,6 +18,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import provider
 from . import store as st
 from .engine import Config, report, run
+from .lab import jobs
 from .live import stream
 from .research import Ollama, compare
 from .technical import indicators
@@ -63,22 +64,27 @@ async def lifespan(app):
     lock = sqlite3.connect(st.ROOT / "leader.db", timeout=0)
     lock.execute("begin exclusive")
     st.boot()
+    jobs.init()
     stream.healthy = lambda: health()["worker"]
     fault = False
     heartbeat = time.monotonic()
     done = threading.Event()
     t = threading.Thread(target=worker, args=(done,), daemon=True)
     t.start()
+    research_thread = threading.Thread(target=jobs.worker, args=(done,), daemon=True)
+    research_thread.start()
     try:
         yield
     finally:
         stream.disconnect()
         done.set()
         await asyncio.to_thread(t.join)
+        await asyncio.to_thread(research_thread.join)
         lock.close()
 
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(title="Trading OS", version="1.1", lifespan=lifespan)
+app.include_router(jobs.router)
 
 
 @app.middleware("http")

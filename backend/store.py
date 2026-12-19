@@ -90,6 +90,8 @@ def boot():
         create table if not exists notes(at real,session text,note text);
         create table if not exists news(url text primary key,title text,published text,retrieved text);
         create table if not exists live(id integer primary key,body text);
+        create table if not exists decisions(id integer primary key,at real, instrument text, exchange_time real,
+            outcome text, equity integer, cash integer, qty integer, fees integer, drawdown real, order_id integer);
         pragma user_version=1;
         """)
     finally:
