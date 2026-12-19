@@ -128,6 +128,7 @@ def transact(s, q, bars):
         volume=bars[-1]["volume"],
         depth=d["askQty" if buy else "bidQty"],
         classification="LIVE",
+        exchange=q["exchange"],
     )
     submit(s, b, decision, reason)
     execute(s, b, bars[-1], base)

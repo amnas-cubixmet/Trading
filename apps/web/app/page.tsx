@@ -279,6 +279,8 @@ function Center({ s, act, go, pick, seek, feed }: any) {
   const token = useRef<HTMLInputElement>(null);
   const date = (offset: number) =>
     new Date(Date.now() - offset * 86400000).toISOString().slice(0, 10);
+  const [interval, frame] = useState("1D"),
+    [chart, view] = useState<any>();
   const [first, from] = useState(date(365)),
     [last, to] = useState(date(1));
   const q = feed?.quotes?.[0],
@@ -369,7 +371,7 @@ function Center({ s, act, go, pick, seek, feed }: any) {
             </button>
           ))}
         </div>
-        <h3>Daily history · cash equities</h3>
+        <h3>Historical range · daily replay or chart inspection</h3>
         <div className="row">
           <label>
             From
@@ -410,6 +412,48 @@ function Center({ s, act, go, pick, seek, feed }: any) {
           40+ completed sessions required. The first download opens a paused
           historical replay. Subsequent downloads are available in Strategy lab.
         </p>
+        <div className="row">
+          <select
+            aria-label="Chart interval"
+            value={interval}
+            onChange={(e) => frame(e.target.value)}
+          >
+            {["1m", "5m", "15m", "30m", "1h", "1D", "1W", "1M"].map((i) => (
+              <option key={i}>{i}</option>
+            ))}
+          </select>
+          <button
+            disabled={pending || !keys.length}
+            onClick={() =>
+              task(async () => {
+                view(null);
+                view(
+                  await request("monitor", {
+                    key: keys[0],
+                    first,
+                    last,
+                    interval,
+                  }),
+                );
+              })
+            }
+          >
+            Inspect chart
+          </button>
+          <small>Equities & indices · up to 28 days intraday</small>
+        </div>
+        {chart && (
+          <>
+            <h3>
+              {chart.instrument} · {chart.interval} · HISTORICAL · IST
+            </h3>
+            <p>
+              Upstox · {chart.bars.length} bars · {chart.gaps.length} intraday
+              gaps · received {chart.bars[0].received}
+            </p>
+            <Plot s={chart} />
+          </>
+        )}
         {s.markets && (
           <Table
             head="Local dataset|Source|Bars|Last date"
@@ -502,8 +546,8 @@ function Center({ s, act, go, pick, seek, feed }: any) {
         <p>
           Requires a paused or completed historical account, open session, fresh
           depth and 35 uninterrupted completed bars. Trend 8/21 · stop 2% ·
-          target 4% · hypothetical fee 10 bp per side plus 5 bp slippage.
-          Positions freeze on disconnect.
+          target 4% · estimated intraday brokerage, exchange fees and taxes plus
+          5 bp slippage. Positions freeze on disconnect.
         </p>
         <div className="row">
           <label>

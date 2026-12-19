@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .risk import check, fee, size
+from .risk import check, fee, intraday_charges, size
 
 
 class Config(BaseModel):
@@ -120,7 +120,14 @@ def execute(s, b, prev, base):
         )
     order["history"].append("Risk Approved")
     amount = price * qty
-    charge = fee(amount, c)
+    charges = (
+        intraday_charges(amount, buy, b["exchange"])
+        if b.get("classification") == "LIVE"
+        else dict(estimate=fee(amount, c))
+    )
+    charge = sum(charges.values())
+    if buy and amount + charge > s["cash"]:
+        return finish(s, "Rejected", "CASH")
     s["fees"] += charge
     s["turnover"] += amount
     if buy:
@@ -147,6 +154,7 @@ def execute(s, b, prev, base):
             price=price,
             qty=qty,
             fee=charge,
+            charges=charges,
             reason=order["reason"],
         )
     )

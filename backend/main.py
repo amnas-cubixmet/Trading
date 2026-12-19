@@ -419,3 +419,12 @@ def review(x: Review):
         )
     except Exception:
         raise HTTPException(503, "Model offline or invalid structured output") from None
+
+
+class Chart(History):
+    interval: Literal["1m", "5m", "15m", "30m", "1h", "1D", "1W", "1M"]
+
+
+@app.post(prefix + "/monitor")
+def monitor(x: Chart):
+    return provider.monitor(x.key, x.first, x.last, x.interval)

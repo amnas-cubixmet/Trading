@@ -31,7 +31,11 @@ export function Plot({
         vertLines: { color: "#1a2738" },
         horzLines: { color: "#1a2738" },
       },
-      timeScale: { borderVisible: false },
+      timeScale: {
+        borderVisible: false,
+        timeVisible: typeof s.bars?.[0]?.time === "number",
+        secondsVisible: false,
+      },
       rightPriceScale: { borderVisible: false },
     });
     const up = "#34d399",
@@ -86,14 +90,14 @@ export function Plot({
     if (metric)
       p.line.setData(
         s.curve.map((b: any) => ({
-          time: b.time,
+          time: typeof b.time === "number" ? b.time + 19800 : b.time,
           value: b[metric] / (metric === "equity" ? 100 : 1),
         })),
       );
     else {
       p.candles.setData(
         s.bars.map((b: any) => ({
-          time: b.time,
+          time: typeof b.time === "number" ? b.time + 19800 : b.time,
           open: b.open / 100,
           high: b.high / 100,
           low: b.low / 100,
@@ -102,7 +106,7 @@ export function Plot({
       );
       p.volume.setData(
         s.bars.map((b: any) => ({
-          time: b.time,
+          time: typeof b.time === "number" ? b.time + 19800 : b.time,
           value: b.volume,
           color: b.open <= b.close ? "#165148" : "#683648",
         })),
@@ -112,7 +116,10 @@ export function Plot({
           overlay
             ? s.bars
                 .filter((b: any) => b[k] != null)
-                .map((b: any) => ({ time: b.time, value: b[k] / 100 }))
+                .map((b: any) => ({
+                  time: typeof b.time === "number" ? b.time + 19800 : b.time,
+                  value: b[k] / 100,
+                }))
             : [],
         ),
       );

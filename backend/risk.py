@@ -47,3 +47,22 @@ def check(s, bar, prev, price, qty):
     ):
         return "DAILY_LIMIT"
     return "APPROVED"
+
+
+def intraday_charges(amount, buy, exchange):
+    """Illustrative cash intraday schedule. Round individual components up to paise."""
+
+    def part(x, n, d=10000000):
+        return (x * n + d - 1) // d
+
+    brokerage = min(2000, part(amount, 3000))
+    transaction = part(amount, 307 if exchange == "NSE" else 375)
+    sebi = part(amount, 10)
+    return dict(
+        brokerage=brokerage,
+        transaction=transaction,
+        sebi=sebi,
+        gst=part(brokerage + transaction + sebi, 18, 100),
+        stt=0 if buy else part(amount, 2500),
+        stamp=part(amount, 300) if buy else 0,
+    )

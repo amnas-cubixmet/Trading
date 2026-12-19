@@ -18,7 +18,8 @@ def indicators(bars):
     ]
     c, h, low = c / 100, h / 100, low / 100
     tr = np.maximum(
-        h - low, np.maximum(abs(h - np.r_[c[0], c[:-1]]), abs(low - np.r_[c[0], c[:-1]]))
+        h - low,
+        np.maximum(abs(h - np.r_[c[0], c[:-1]]), abs(low - np.r_[c[0], c[:-1]])),
     )
     atr = ema(tr, 14, 1 / 14)
     up, down = np.diff(h), -np.diff(low)

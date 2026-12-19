@@ -191,3 +191,103 @@ def releases():
         return db.execute(
             "select * from news order by published desc limit 15"
         ).fetchall()
+
+
+INTERVALS = {
+    "1m": ("minutes/1", 60),
+    "5m": ("minutes/5", 300),
+    "15m": ("minutes/15", 900),
+    "30m": ("minutes/30", 1800),
+    "1h": ("hours/1", 3600),
+    "1D": ("days/1", 86400),
+    "1W": ("weeks/1", 604800),
+    "1M": ("months/1", None),
+}
+
+
+def monitor(key, first, last, interval):
+    """Additional read-only chart intervals. No execution on partial periods."""
+    item = resolve(key)
+    spec, step = INTERVALS[interval]
+    if (
+        last >= now().date()
+        or first > last
+        or (last - first).days > (27 if step and step < 86400 else 1800)
+    ):
+        raise ValueError(
+            "Select completed dates, maximum 28 days intraday or 1800 days otherwise"
+        )
+    payload = get(
+        API + "v3/historical-candle/" + quote(key, safe="") + f"/{spec}/{last}/{first}"
+    ).json()["data"]["candles"]
+    stamp = now().isoformat()
+    bars = {}
+    for iso, o, h, low, c, v, *_ in payload:
+        t = datetime.fromisoformat(iso)
+        if (
+            t.utcoffset() != IST.utcoffset(None)
+            or not first <= t.date() <= last
+            or t.second
+            or t.microsecond
+        ):
+            raise ValueError("Timestamp mismatch")
+        if interval == "1W" and t.date() + timedelta(days=6) > last:
+            continue
+        if interval == "1M" and (t.year, t.month) >= (last.year, last.month):
+            continue
+        if not (
+            0 < low <= min(o, c) <= max(o, c) <= h <= 1000000
+            and isinstance(v, int)
+            and v >= 0
+        ):
+            raise ValueError("Invalid provider candle")
+        ts = int(t.timestamp())
+        bar = dict(
+            time=ts,
+            open=round(o * 100),
+            high=round(h * 100),
+            low=round(low * 100),
+            close=round(c * 100),
+            volume=v,
+            exchangeTime=iso,
+            instrument=key,
+            provider="Upstox",
+            exchange=item["exchange"],
+            received=stamp,
+            classification="HISTORICAL",
+            freshness="Completed period",
+        )
+        if ts in bars and bars[ts] != bar:
+            raise ValueError("Conflicting candle")
+        bars[ts] = bar
+    if not bars:
+        raise ValueError("DATA UNAVAILABLE")
+    result = [bars[t] for t in sorted(bars)]
+    gaps = [
+        b["exchangeTime"]
+        for a, b in zip(result, result[1:])
+        if step
+        and step < 86400
+        and a["exchangeTime"][:10] == b["exchangeTime"][:10]
+        and b["time"] - a["time"] != step
+    ]
+    folder = st.ROOT / "warehouse"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / (
+        hashlib.sha256((key + interval + str(first) + str(last)).encode()).hexdigest()
+        + ".parquet"
+    )
+    with duckdb.connect(config={"threads": 2}) as con:
+        con.sql("select unnest(?,recursive:=true)", params=[result]).write_parquet(
+            str(path)
+        )
+    from .market import features
+
+    return dict(
+        session=key + interval + stamp,
+        bars=features(result, 8, 21),
+        fills=[],
+        gaps=gaps,
+        instrument=key,
+        interval=interval,
+    )
