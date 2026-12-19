@@ -168,29 +168,57 @@ def warehouse(item, bars):
     return dict(symbol=name, count=len(bars))
 
 
-def releases():
-    root = fromstring(get("https://www.rbi.org.in/pressreleases_rss.xml").content)
+SOURCES = {
+    "RBI": (
+        "https://www.rbi.org.in/pressreleases_rss.xml",
+        ("www.rbi.org.in", "rbi.org.in"),
+    ),
+    "SEBI": ("https://www.sebi.gov.in/sebirss.xml", ("www.sebi.gov.in",)),
+    "BSE": (
+        "https://www.bseindia.com/data/xml/announcements.xml",
+        ("www.bseindia.com", "bseindia.com"),
+    ),
+    "NSE": (
+        "https://nsearchives.nseindia.com/content/RSS/Online_announcements.xml",
+        ("www.nseindia.com", "nsearchives.nseindia.com", "archives.nseindia.com"),
+    ),
+}
+
+
+def releases(source="RBI"):
+    endpoint, hosts = SOURCES[source]
+    root = fromstring(get(endpoint).content)
     stamp = now().isoformat()
-    with st.transaction() as db:
-        for item in root.findall("./channel/item")[:30]:
-            url = item.findtext("link", "")
-            if urlsplit(url).hostname not in (
-                "www.rbi.org.in",
-                "rbi.org.in",
-            ) or not url.startswith("https://"):
-                continue
-            title = html.unescape(re.sub("<[^>]*>", "", item.findtext("title", "")))
-            pub = parsedate_to_datetime(item.findtext("pubDate"))
-            if pub.tzinfo is None:
-                pub = pub.replace(tzinfo=IST)
-            if pub <= now():
-                db.execute(
-                    "insert or replace into news values(?,?,?,?)",
-                    (url, title, pub.isoformat(), stamp),
+    records = []
+    for item in root.findall("./channel/item")[:30]:
+        url = item.findtext("link", "").strip()
+        if urlsplit(url).hostname not in hosts or not url.startswith("https://"):
+            continue
+        title = html.unescape(re.sub("<[^>]*>", "", item.findtext("title", "")))
+        raw = item.findtext("pubDate", "").strip()
+        try:
+            if source == "SEBI":
+                pub = datetime.strptime(raw, "%d %b, %Y %z").date()
+                if pub > now().date():
+                    continue
+            else:
+                pub = (
+                    datetime.strptime(raw, "%d-%b-%Y %H:%M:%S")
+                    if source == "BSE"
+                    else parsedate_to_datetime(raw)
                 )
-        return db.execute(
-            "select * from news order by published desc limit 15"
-        ).fetchall()
+                if pub.tzinfo is None:
+                    pub = pub.replace(tzinfo=IST)
+                if pub > now():
+                    continue
+        except (ValueError, TypeError):
+            continue
+        records.append((url, title, pub.isoformat(), stamp))
+    if not records:
+        raise ValueError("DATA UNAVAILABLE")
+    with st.transaction() as db:
+        db.executemany("insert or replace into news values(?,?,?,?)", records)
+    return records
 
 
 INTERVALS = {

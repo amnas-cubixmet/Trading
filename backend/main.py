@@ -289,8 +289,8 @@ def download(x: History):
 
 
 @app.post(prefix + "/news")
-def news():
-    return provider.releases()
+def news(source: Literal["RBI", "SEBI", "BSE", "NSE"] = "RBI"):
+    return provider.releases(source)
 
 
 class Subscription(BaseModel):

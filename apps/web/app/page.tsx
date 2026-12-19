@@ -294,6 +294,10 @@ function Center({ s, act, go, pick, seek, feed }: any) {
     [chart, view] = useState<any>();
   const [first, from] = useState(date(365)),
     [last, to] = useState(date(1));
+  const [publisher, changePublisher] = useState("RBI");
+  const movers = (feed?.quotes || [])
+    .filter((x: any) => x.classification === "LIVE" && x.kind === "EQ")
+    .sort((a: any, b: any) => b.pct - a.pct);
   const q = feed?.quotes?.[0],
     p = feed?.paper;
   function task(fn: () => Promise<any>) {
@@ -566,6 +570,20 @@ function Center({ s, act, go, pick, seek, feed }: any) {
                 a.received ? at(a.received) : "—",
               ])}
             />
+            {movers.length > 0 && (
+              <>
+                <h3>Live watchlist breadth · cash only</h3>
+                <Stats
+                  items={{
+                    Advancing: movers.filter((m: any) => m.pct > 0).length,
+                    Declining: movers.filter((m: any) => m.pct < 0).length,
+                    "Top gainer": movers[0].pct > 0 ? movers[0].symbol : "—",
+                    "Top loser":
+                      movers.at(-1).pct < 0 ? movers.at(-1).symbol : "—",
+                  }}
+                />
+              </>
+            )}
             {q.daily && (
               <Stats
                 items={{
@@ -575,6 +593,17 @@ function Center({ s, act, go, pick, seek, feed }: any) {
                     ? (q.received - q.ltt).toFixed(2) + "s"
                     : "—",
                 }}
+              />
+            )}
+            {q.depth?.length > 0 && (
+              <Table
+                head="Bid qty|Bid ₹|Ask ₹|Ask qty"
+                rows={q.depth.map((d: any) => [
+                  d.bidQty,
+                  d.bid,
+                  d.ask,
+                  d.askQty,
+                ])}
               />
             )}
             {feed.bars.length > 0 && (
@@ -644,11 +673,27 @@ function Center({ s, act, go, pick, seek, feed }: any) {
       </section>
       <section>
         <div className="row">
-          <h2>RBI press releases</h2>
+          <h2>Official releases</h2>
+          <select
+            aria-label="Publisher"
+            value={publisher}
+            onChange={(e) => {
+              articles([]);
+              changePublisher(e.target.value);
+            }}
+            disabled={pending}
+          >
+            {["RBI", "SEBI", "BSE", "NSE"].map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
           <button
             disabled={pending}
             onClick={() =>
-              task(async () => articles(await request("news", {})))
+              task(async () => {
+                articles([]);
+                articles(await request("news?source=" + publisher, {}));
+              })
             }
           >
             Fetch releases
