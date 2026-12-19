@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import kite, provider
+from . import kite, provider, stocks
 from . import store as st
 from .engine import Config, report, run
 from .lab import jobs
@@ -74,6 +74,8 @@ async def lifespan(app):
     t.start()
     research_thread = threading.Thread(target=jobs.worker, args=(done,), daemon=True)
     research_thread.start()
+    scanner = threading.Thread(target=stocks.background, args=(done,), daemon=True)
+    scanner.start()
     try:
         yield
     finally:
@@ -86,6 +88,7 @@ async def lifespan(app):
 
 app = FastAPI(title="Trading OS", version="1.1", lifespan=lifespan)
 app.include_router(jobs.router)
+app.include_router(stocks.router)
 app.post(prefix + "/kite/history", tags=["Market data"])(kite.history)
 
 

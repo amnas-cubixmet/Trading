@@ -134,6 +134,28 @@
         "title": "Command",
         "type": "object"
       },
+      "CompanyRequest": {
+        "properties": {
+          "dataset": {
+            "title": "Dataset",
+            "type": "string"
+          },
+          "token": {
+            "format": "password",
+            "maxLength": 5000,
+            "minLength": 10,
+            "title": "Token",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "dataset",
+          "token"
+        ],
+        "title": "CompanyRequest",
+        "type": "object"
+      },
       "Config": {
         "additionalProperties": false,
         "properties": {
@@ -1313,6 +1335,186 @@
           }
         },
         "summary": "State"
+      }
+    },
+    "/api/v1/stocks": {
+      "get": {
+        "operationId": "universe_api_v1_stocks_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Universe",
+        "tags": [
+          "Stock research"
+        ]
+      }
+    },
+    "/api/v1/stocks/company": {
+      "post": {
+        "operationId": "collect_api_v1_stocks_company_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Collect",
+        "tags": [
+          "Stock research"
+        ]
+      }
+    },
+    "/api/v1/stocks/detail": {
+      "get": {
+        "operationId": "detail_api_v1_stocks_detail_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "dataset",
+            "required": true,
+            "schema": {
+              "title": "Dataset",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Detail",
+        "tags": [
+          "Stock research"
+        ]
+      }
+    },
+    "/api/v1/stocks/minutes": {
+      "get": {
+        "operationId": "minutes_api_v1_stocks_minutes_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Minutes",
+        "tags": [
+          "Stock research"
+        ]
+      }
+    },
+    "/api/v1/stocks/timeline": {
+      "get": {
+        "operationId": "timeline_api_v1_stocks_timeline_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "default": 4611686018427387904,
+              "minimum": 1,
+              "title": "Before",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Timeline",
+        "tags": [
+          "Stock research"
+        ]
       }
     }
   }

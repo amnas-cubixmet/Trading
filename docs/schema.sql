@@ -2,6 +2,8 @@ CREATE TABLE archive(id integer primary key,at real,kind text,body text);
 
 CREATE TABLE audit(at real,session text,event text,bar integer);
 
+CREATE TABLE company(instrument text,part text,retrieved text,body text,primary key(instrument,part,retrieved));
+
 CREATE TABLE cycles(name text primary key,at real,detail text);
 
 CREATE TABLE daily(day text primary key,body text);

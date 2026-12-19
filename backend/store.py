@@ -94,6 +94,7 @@ def boot():
             outcome text, equity integer, cash integer, qty integer, fees integer, drawdown real, order_id integer);
         create table if not exists evidence(id integer primary key,body text);
         create table if not exists reviews(id integer primary key,day text,body text);
+        create table if not exists company(instrument text,part text,retrieved text,body text,primary key(instrument,part,retrieved));
         create table if not exists forecasts(digest text,version text,body text,primary key(digest,version));
         create table if not exists cycles(name text primary key,at real,detail text);
         create table if not exists daily(day text primary key,body text);

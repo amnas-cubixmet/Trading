@@ -1,0 +1,253 @@
+"""Stock research operates on complete, immutable history outside the replay engine."""
+
+import hashlib
+import json
+import time
+from contextlib import closing
+from datetime import timedelta
+
+from fastapi import APIRouter, Query
+from pydantic import BaseModel, Field, SecretStr
+
+from . import company, outlook, provider
+from . import store as st
+from .live import stream
+
+router = APIRouter(prefix="/api/v1/stocks", tags=["Stock research"])
+
+
+def snapshots():
+    with closing(st.connect()) as db:
+        return db.execute("""select name,digest, json_extract(bars,'$[#-1].instrument'),json_extract(bars,'$[#-1].time')
+            from markets order by 4 desc,rowid desc""").fetchall()
+
+
+def read(name):
+    with closing(st.connect()) as db:
+        row = db.execute(
+            "select digest,bars from markets where name=?", (name,)
+        ).fetchone()
+    if not row:
+        raise ValueError("Unknown snapshot")
+    digest, raw = row
+    if hashlib.sha256(raw.encode()).hexdigest() != digest:
+        raise ValueError("History integrity check failed")
+    bars = st.enriched(digest, raw, 8, 21)
+    key = bars[-1].get("instrument")
+    if not key or any(
+        b.get("provider") not in ("Upstox", "Kite")
+        or b.get("instrument") != key
+        or b.get("classification") != "HISTORICAL"
+        or b.get("exchange") != bars[-1]["exchange"]
+        or not b.get("exchangeTime")
+        or not b.get("received")
+        or b.get("metadata", {}).get("key", key) != key
+        for b in bars
+    ):
+        raise ValueError("Unverified provenance")
+    return digest, bars
+
+
+def analysis(name):
+    digest, bars = read(name)
+    args = (digest, outlook.VERSION)
+    with closing(st.connect()) as db:
+        saved = db.execute(
+            "select body from forecasts where digest=? and version=?", args
+        ).fetchone()
+    if not saved:
+        value = dict(**outlook.assess(bars), created=provider.now().isoformat())
+        with st.transaction() as db:
+            db.execute(
+                "insert or ignore into forecasts values(?,?,?)",
+                (*args, json.dumps(value, allow_nan=False)),
+            )
+            saved = db.execute(
+                "select body from forecasts where digest=? and version=?", args
+            ).fetchone()
+    return dict(**json.loads(saved[0]), dataset=name, session=digest), bars
+
+
+@router.get("")
+def universe():
+    seen = set()
+    rows = []
+    for name, digest, key, day in snapshots():
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            a, _ = analysis(name)
+            rows.append(
+                {
+                    k: a[k]
+                    for k in (
+                        "key",
+                        "symbol",
+                        "name",
+                        "exchange",
+                        "day",
+                        "source",
+                        "dataset",
+                        "group",
+                        "score",
+                        "change",
+                        "last",
+                        "checks",
+                        "issues",
+                    )
+                }
+            )
+        except (ValueError, KeyError, RuntimeError, TypeError, IndexError):
+            rows.append(
+                dict(
+                    key=key,
+                    symbol=key,
+                    day=day,
+                    dataset=name,
+                    group="Insufficient data",
+                    score=None,
+                    issues=["DATA UNAVAILABLE"],
+                )
+            )
+    order = ["Eligible", "Needs confirmation", "Rejected", "Insufficient data"]
+    return sorted(
+        rows,
+        key=lambda r: (order.index(r["group"]), -(r["score"] or 0), r["symbol"] or ""),
+    )
+
+
+@router.get("/detail")
+def detail(dataset: str):
+    a, bars = analysis(dataset)
+    with closing(st.connect()) as db:
+        info = company.report(db, a)
+        health = [
+            dict(source=k, at=t, status=s)
+            for k, t, s in db.execute("select * from cycles where name like 'rss-%'")
+        ]
+    return dict(
+        **a,
+        bars=[
+            {
+                k: b[k]
+                for k in (
+                    "time",
+                    "open",
+                    "high",
+                    "low",
+                    "close",
+                    "volume",
+                    "fast",
+                    "slow",
+                    "exchangeTime",
+                    "received",
+                    "provider",
+                    "exchange",
+                    "instrument",
+                    "classification",
+                    "freshness",
+                )
+            }
+            for b in bars
+        ],
+        **info,
+        feeds=health,
+    )
+
+
+@router.get("/minutes")
+def minutes(key: str):
+    with stream.lock:
+        item = next((i for i in stream.universe if i["key"] == key), None)
+        w = stream.windows.get(key)
+        if not item or stream.classification(item) != "LIVE" or not w:
+            raise ValueError("No fresh live minute feed")
+        bars = [dict(b, time=b["minute"]) for b in w.bars]
+        if w.current and not w.current["partial"]:
+            bars.append(dict(w.current, time=w.current["minute"]))
+        return dict(session=key + "-live", bars=bars)
+
+
+class CompanyRequest(BaseModel):
+    dataset: str
+    token: SecretStr = Field(min_length=10, max_length=5000)
+
+
+@router.post("/company")
+def collect(x: CompanyRequest):
+    a, _ = analysis(x.dataset)
+    return company.retrieve(a, x.token.get_secret_value())
+
+
+@router.get("/timeline")
+def timeline(before: int = Query(default=2**62, ge=1)):
+    with closing(st.connect()) as db:
+        events = [
+            dict(id=k, **json.loads(v))
+            for k, v in db.execute(
+                "select id,body from evidence where id<? order by id desc limit 100",
+                (before,),
+            )
+        ]
+        reviews = [
+            json.loads(r[0])
+            for r in db.execute("select body from reviews order by id desc limit 50")
+        ]
+        daily = [
+            json.loads(r[0])
+            for r in db.execute("select body from daily order by day desc limit 30")
+        ]
+    return dict(events=events, reviews=reviews, daily=daily)
+
+
+def cycle(name, interval, action):
+    with closing(st.connect()) as db:
+        last = db.execute("select at from cycles where name=?", (name,)).fetchone()
+    if last and time.time() - last[0] < interval:
+        return
+    try:
+        status = action()
+    except Exception as e:
+        status = str(e)[:96] if isinstance(e, ValueError) else "DATA UNAVAILABLE"
+    with st.transaction() as db:
+        db.execute(
+            "insert or replace into cycles values(?,?,?)",
+            (name, time.time(), str(status)),
+        )
+
+
+def background(done):
+    """Warm immutable research caches. Never block quotes or the replay heartbeat."""
+    while not done.wait(15):
+        try:
+            names = snapshots()
+            if not names:
+                continue
+            seen = set()
+            for name, digest, key, day in names:
+                if done.is_set():
+                    return
+                if key in seen:
+                    continue
+                seen.add(key)
+                cycle(
+                    "analysis-" + outlook.VERSION + digest,
+                    86400,
+                    lambda: analysis(name)[0]["group"],
+                )
+                if (
+                    key
+                    and key.startswith(("NSE_EQ|", "BSE_EQ|"))
+                    and day < str(provider.now().date() - timedelta(days=1))
+                ):
+                    cycle(
+                        "extend-" + key, 21600, lambda: provider.extend(name)["symbol"]
+                    )
+            for source in provider.SOURCES:
+                if done.is_set():
+                    return
+                cycle("rss-" + source, 3600, lambda: len(provider.releases(source)))
+        except Exception:
+            if done.wait(30):
+                return
