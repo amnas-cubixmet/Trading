@@ -67,5 +67,5 @@ def features(bars, fast, slow):
             if movement
             else None
         )
-        result.append(dict(**b, fast=sma(fast), slow=sma(slow), rsi=rsi))
+        result.append(dict(b, fast=sma(fast), slow=sma(slow), rsi=rsi))
     return result
