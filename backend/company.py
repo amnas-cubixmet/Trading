@@ -5,8 +5,8 @@ import re
 from datetime import datetime
 from urllib.parse import quote, urlsplit
 
+from . import evidence, sources, store
 from . import provider as p
-from . import store
 
 
 def matches(title, meta):
@@ -26,17 +26,6 @@ def matches(title, meta):
             and " " + name + " " in words
         )
     )
-
-
-def releases(db, meta):
-    rows = db.execute(
-        "select url,title,published,retrieved from news order by published desc limit 1000"
-    )
-    return [
-        dict(url=u, title=t, published=d, retrieved=r, impact="Uncertain")
-        for u, t, d, r in rows
-        if matches(t, meta)
-    ][:20]
 
 
 def extract(key, part, data, stamp):
@@ -102,19 +91,21 @@ def extract(key, part, data, stamp):
 
 
 def retrieve(item, token, cancel=None):
+    sources.require("Upstox")
     isin, key = item.get("isin") or "", item["key"]
     if not re.fullmatch("IN[A-Z0-9]{10}", isin) or not key.endswith("|" + isin):
         raise ValueError("Verified ISIN required")
-    sources = {
+    endpoints = {
         "profile": "",
         "income-statement": "?type=consolidated&time_period=quarterly",
+        "annual": "?type=consolidated&time_period=yearly",
         "key-ratios": "",
         "balance-sheet": "?type=consolidated&fs=true",
         "corporate-actions": "",
         "news": "",
     }
     status = {}
-    for part, suffix in sources.items():
+    for part, suffix in endpoints.items():
         if cancel and cancel.is_set():
             break
         url = (
@@ -123,7 +114,11 @@ def retrieve(item, token, cancel=None):
             + (
                 "news?category=instrument_keys&instrument_keys=" + quote(key, safe="")
                 if part == "news"
-                else "fundamentals/" + isin + "/" + part + suffix
+                else "fundamentals/"
+                + isin
+                + "/"
+                + ("income-statement" if part == "annual" else part)
+                + suffix
             )
         )
         try:
@@ -131,12 +126,34 @@ def retrieve(item, token, cancel=None):
             if payload.get("status") != "success":
                 raise ValueError("DATA UNAVAILABLE")
             stamp = p.now()
-            result = extract(key, part, payload["data"], stamp)
+            if part in ("income-statement", "annual") and payload["data"].get(
+                "time_period"
+            ) != ("yearly" if part == "annual" else "quarterly"):
+                raise ValueError("Reporting period mismatch")
+            result = extract(
+                key,
+                "income-statement" if part == "annual" else part,
+                payload["data"],
+                stamp,
+            )
             record = json.dumps(
                 dict(source=url, retrieved=stamp.isoformat(), data=result),
                 allow_nan=False,
             )
             with store.transaction() as db:
+                if not sources.enabled(db, "Upstox"):
+                    break
+                if part == "news":
+                    for n in result:
+                        evidence.ingest(
+                            db,
+                            "Upstox",
+                            n["url"],
+                            n["title"],
+                            n["published"],
+                            stamp,
+                            code=key,
+                        )
                 db.execute(
                     "insert into company values(?,?,?,?)",
                     (key, part, stamp.isoformat(), record),
@@ -154,15 +171,11 @@ def retrieve(item, token, cancel=None):
     return status
 
 
-def report(db, item):
-    company = {
-        k: json.loads(r)
-        for k, r in db.execute(
-            """select part,body from company where instrument=? order by retrieved""",
-            (item["key"],),
-        )
-    }
-    news = releases(db, item) + company.pop("news", {}).get("data", [])
+def report(db, item, bars):
+    now = p.now()
+    financials, conflicts = evidence.statements(db, item["key"], now)
     return dict(
-        company=company, news=sorted(news, key=lambda n: n["published"], reverse=True)
+        company=financials,
+        conflicts=conflicts,
+        news=evidence.records(db, item, now, bars),
     )

@@ -131,11 +131,31 @@ export function Trades({ feed, go }: { feed: Feed; go: (i: number) => void }) {
                   {selected.name} · {selected.action} · {selected.reason} ·{" "}
                   {selected.risk}
                 </p>
+                {selected.financialEvidence && (
+                  <>
+                    <p>
+                      {selected.financialEvidence.reason} ·{" "}
+                      {selected.invalidation} · {selected.risks}
+                    </p>
+                    {selected.financialEvidence.references.map((r) => (
+                      <a
+                        href={r.url}
+                        key={r.url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {r.source} · {r.published} · {r.verdict} ↗
+                      </a>
+                    ))}
+                  </>
+                )}
                 <Table
                   head="Original evidence|Value"
                   rows={Object.entries({
                     ...selected.evidence,
                     spreadBP: selected.spreadBP,
+                    proposedStop: money(selected.initialStop),
+                    proposedTarget: money(selected.initialTarget),
                     plannedEntry: money(selected.entry),
                     proposedShares: selected.qty,
                     entryFees: money(selected.fees),

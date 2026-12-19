@@ -9,7 +9,7 @@ from datetime import timedelta
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field, SecretStr
 
-from . import company, outlook, provider
+from . import company, evidence, outlook, provider, sources
 from . import store as st
 from .live import stream
 
@@ -121,7 +121,11 @@ def universe():
 def detail(dataset: str):
     a, bars = analysis(dataset)
     with closing(st.connect()) as db:
-        info = company.report(db, a)
+        info = company.report(
+            db,
+            dict(a, exchangeToken=bars[-1].get("metadata", {}).get("exchangeToken")),
+            bars,
+        )
         health = [
             dict(source=k, at=t, status=s)
             for k, t, s in db.execute("select * from cycles where name like 'rss-%'")
@@ -253,3 +257,52 @@ def background(done):
         except Exception:
             if done.wait(30):
                 return
+
+
+@router.get("/sources")
+def source_list():
+    with closing(st.connect()) as db:
+        return dict(
+            sources=[
+                dict(name=k, enabled=sources.enabled(db, k), **v)
+                for k, v in sources.REGISTRY.items()
+            ],
+            roles=evidence.ROLES,
+            counts=dict(
+                db.execute("select verdict,count(*) from bulletins group by verdict")
+            ),
+            history=db.execute(
+                "select at,name,value from preferences order by id desc limit 25"
+            ).fetchall(),
+            latest=evidence.records(db, None, provider.now()),
+        )
+
+
+class Change(BaseModel):
+    source: str
+    enabled: bool
+
+
+@router.post("/sources")
+def configure(change: Change):
+    if change.source not in sources.REGISTRY:
+        raise ValueError("Unknown source")
+    sources.set_preference("source:" + change.source, int(change.enabled))
+    return True
+
+
+class Clock(BaseModel):
+    key: str = Field(min_length=1, max_length=80)
+    milliseconds: int = Field(ge=100, le=3000, strict=True)
+
+
+@router.post("/clock")
+def configure_clock(change: Clock):
+    with stream.lock:
+        target = next((k for k in stream.items if k["key"] == change.key), None)
+        if not target or stream.armed:
+            raise ValueError("Disarm and select a subscribed instrument first")
+        sources.set_preference("clock:" + change.key, change.milliseconds)
+        target["freshnessMs"] = change.milliseconds
+        stream.windows.pop(change.key, None)
+    return True

@@ -1,3 +1,4 @@
+import { Sources } from "./evidence";
 import { useEffect, useState, useRef } from "react";
 import { Plot } from "./chart";
 import { request, money, pct, at, Table, Stats, Ledger } from "./ui";
@@ -7,7 +8,7 @@ export function Center({ s, act, go, pick, seek, feed }: any) {
     [matches, found] = useState<any[]>([]),
     [keys, select] = useState<string[]>([]),
     [pending, working] = useState(false),
-    [news, articles] = useState<any[]>([]),
+    [news, articles] = useState(0),
     [capital, setCapital] = useState(10000);
   useEffect(() => {
     try {
@@ -462,12 +463,11 @@ export function Center({ s, act, go, pick, seek, feed }: any) {
             aria-label="Publisher"
             value={publisher}
             onChange={(e) => {
-              articles([]);
               changePublisher(e.target.value);
             }}
             disabled={pending}
           >
-            {["RBI", "SEBI", "BSE", "NSE"].map((n) => (
+            {["RBI", "SEBI", "BSE", "NSE", "PIB"].map((n) => (
               <option key={n}>{n}</option>
             ))}
           </select>
@@ -475,25 +475,16 @@ export function Center({ s, act, go, pick, seek, feed }: any) {
             disabled={pending}
             onClick={() =>
               task(async () => {
-                articles([]);
-                articles(await request("news?source=" + publisher, {}));
+                await request("news?source=" + publisher, {});
+                articles((n) => n + 1);
               })
             }
           >
             Fetch releases
           </button>
         </div>
-        {news.map(([url, title, pub, got]) => (
-          <article key={url}>
-            <a href={url} target="_blank" rel="noreferrer">
-              {title}
-            </a>
-            <p>
-              Published {pub} · retrieved {got}
-            </p>
-          </article>
-        ))}
       </section>
+      <Sources feed={feed} revision={news} />
     </>
   );
 }

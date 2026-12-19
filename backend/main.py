@@ -308,7 +308,7 @@ def download(x: History):
 
 
 @app.post(prefix + "/news")
-def news(source: Literal["RBI", "SEBI", "BSE", "NSE"] = "RBI"):
+def news(source: Literal["RBI", "SEBI", "BSE", "NSE", "PIB"] = "RBI"):
     return provider.releases(source)
 
 

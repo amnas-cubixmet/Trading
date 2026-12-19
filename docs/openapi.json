@@ -14,6 +14,24 @@
         "title": "Auto",
         "type": "object"
       },
+      "Change": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "enabled"
+        ],
+        "title": "Change",
+        "type": "object"
+      },
       "Chart": {
         "properties": {
           "first": {
@@ -52,6 +70,28 @@
           "interval"
         ],
         "title": "Chart",
+        "type": "object"
+      },
+      "Clock": {
+        "properties": {
+          "key": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "milliseconds": {
+            "maximum": 3000.0,
+            "minimum": 100.0,
+            "title": "Milliseconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "milliseconds"
+        ],
+        "title": "Clock",
         "type": "object"
       },
       "Command": {
@@ -983,7 +1023,8 @@
                 "RBI",
                 "SEBI",
                 "BSE",
-                "NSE"
+                "NSE",
+                "PIB"
               ],
               "title": "Source",
               "type": "string"
@@ -1356,6 +1397,45 @@
         ]
       }
     },
+    "/api/v1/stocks/clock": {
+      "post": {
+        "operationId": "configure_clock_api_v1_stocks_clock_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Clock"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Configure Clock",
+        "tags": [
+          "Stock research"
+        ]
+      }
+    },
     "/api/v1/stocks/company": {
       "post": {
         "operationId": "collect_api_v1_stocks_company_post",
@@ -1470,6 +1550,62 @@
           }
         },
         "summary": "Minutes",
+        "tags": [
+          "Stock research"
+        ]
+      }
+    },
+    "/api/v1/stocks/sources": {
+      "get": {
+        "operationId": "source_list_api_v1_stocks_sources_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Source List",
+        "tags": [
+          "Stock research"
+        ]
+      },
+      "post": {
+        "operationId": "configure_api_v1_stocks_sources_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Change"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Configure",
         "tags": [
           "Stock research"
         ]

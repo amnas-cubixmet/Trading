@@ -56,6 +56,7 @@ with sync_playwright() as pw:
     expect(page.get_by_text("Next session close", exact=False)).to_be_visible()
     click("Validation")
     click("Company & news")
+    expect(page.get_by_text("NO VERIFIED NEWS TODAY.", exact=True)).to_be_visible()
     click("5m")
     click("Replay candles")
     click("Next candle")

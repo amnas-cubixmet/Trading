@@ -1,3 +1,4 @@
+import { PublicationsView } from "./evidence";
 import { useEffect, useState, useRef } from "react";
 import { Expand, Star } from "lucide-react";
 import type { Stock, Bar, Feed, Fill } from "./stocks.types";
@@ -48,6 +49,12 @@ export function Instrument({
       return () => onReplay(undefined);
     }
   }, [!!cursor, a.session]);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (!cursor) refresh();
+    }, 60000);
+    return () => clearInterval(timer);
+  }, [!!cursor]);
   const full = useRef<HTMLElement>(null);
   const q = feed?.quotes.find((q) => q.key === a.key);
   const live = q?.classification === "LIVE";
@@ -493,7 +500,14 @@ function Research({ a, refresh }: { a: Stock; refresh: () => void }) {
       )}
       {section === "Company & news" && (
         <>
+          <PublicationsView data={a.news} />
           <h2>{a.name || a.symbol}</h2>
+          {!!a.conflicts.length && (
+            <p className="red">
+              CONFLICTING REPORTS · {a.conflicts.join(" / ")}. Entries blocked
+              until independently resolved.
+            </p>
+          )}
           {!Object.keys(a.company).length && (
             <p>
               Fundamentals · DATA UNAVAILABLE. Retrieve consolidated results,
@@ -505,10 +519,14 @@ function Research({ a, refresh }: { a: Stock; refresh: () => void }) {
             <article key={part}>
               <h3>{part}</h3>
               {Array.isArray(r.data) ? (
-                <Table
-                  head={Object.keys(r.data[0] || {}).join("|")}
-                  rows={r.data.map((row) => Object.values(row))}
-                />
+                !r.data.length ? (
+                  <p>DATA UNAVAILABLE</p>
+                ) : (
+                  <Table
+                    head={Object.keys(r.data[0] || {}).join("|")}
+                    rows={r.data.map((row) => Object.values(row))}
+                  />
+                )
               ) : (
                 <p>
                   {r.data.sector} · {r.data.company_profile}
@@ -557,21 +575,6 @@ function Research({ a, refresh }: { a: Stock; refresh: () => void }) {
               <small>{status}</small>
             </form>
           )}
-          <h3>Matched releases</h3>
-          {!a.news.length && (
-            <p>No verified company matches. News impact is unknown.</p>
-          )}
-          {a.news.map((n) => (
-            <article key={n.url}>
-              <a href={n.url} rel="noreferrer" target="_blank">
-                {n.title} ↗
-              </a>
-              <p>
-                Published {n.published} · retrieved {n.retrieved} · impact{" "}
-                {n.impact}
-              </p>
-            </article>
-          ))}
           <details>
             <summary>Official release sources</summary>
             {a.feeds.map((r) => (

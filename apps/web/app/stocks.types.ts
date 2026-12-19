@@ -35,7 +35,34 @@ export type Fill = {
   qty: number;
   fee: number;
 };
+export type Publications = {
+  date: string;
+  today: News[];
+  archive: News[];
+  excluded: News[];
+};
 export type News = {
+  source: string;
+  topic: string;
+  verdict: string;
+  ref: string;
+  summary: string;
+  updated?: string;
+  interpretation: string;
+  counterargument: string;
+  reason: string;
+  reaction?: {
+    before: string;
+    after: string;
+    provider: string;
+    instrument: string;
+    movePct: number;
+    previousPct: number;
+    relativeVolume: number;
+    volumeChange: number;
+    volBefore: number;
+    volAfter: number;
+  };
   title: string;
   url: string;
   published: string;
@@ -78,7 +105,8 @@ export type Stock = Summary & {
     ranges: Record<string, [number, number]>;
   };
   validation?: Record<string, number>;
-  news: News[];
+  news: Publications;
+  conflicts: string[];
   feeds: { source: string; at: number; status: string }[];
   company: Record<string, Statement>;
   evidence: {
@@ -90,6 +118,7 @@ export type Stock = Summary & {
   };
 };
 export type Quote = Directory & {
+  freshnessMs: number;
   ltp: number;
   classification: string;
   pct: number;
@@ -119,6 +148,11 @@ export type Decision = {
   trail: number;
   stop: number;
   target: number;
+  initialStop: number;
+  initialTarget: number;
+  risks: string;
+  invalidation: string;
+  financialEvidence?: { reason: string; references: News[] };
   entry: number;
   qty: number;
   fees: number;

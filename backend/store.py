@@ -88,6 +88,9 @@ def boot():
         create table if not exists audit(at real,session text,event text,bar integer);
         create table if not exists archive(id integer primary key,at real,kind text,body text);
         create table if not exists notes(at real,session text,note text);
+        create table if not exists preferences(id integer primary key,at integer,name text,value integer);
+        create table if not exists bulletins(id integer primary key,source text,url text,title text,summary text,published text,retrieved text,code text,ref text,updated text,fingerprint text,verdict text,reason text,unique(source,url,published,fingerprint,code,updated));
+        create index if not exists bulletin_dates on bulletins(published,retrieved);
         create table if not exists news(url text primary key,title text,published text,retrieved text);
         create table if not exists live(id integer primary key,body text);
         create table if not exists decisions(id integer primary key,at real, instrument text, exchange_time real,

@@ -2,6 +2,8 @@ CREATE TABLE archive(id integer primary key,at real,kind text,body text);
 
 CREATE TABLE audit(at real,session text,event text,bar integer);
 
+CREATE TABLE bulletins(id integer primary key,source text,url text,title text,summary text,published text,retrieved text,code text,ref text,updated text,fingerprint text,verdict text,reason text,unique(source,url,published,fingerprint,code,updated));
+
 CREATE TABLE company(instrument text,part text,retrieved text,body text,primary key(instrument,part,retrieved));
 
 CREATE TABLE cycles(name text primary key,at real,detail text);
@@ -24,6 +26,8 @@ CREATE TABLE markets(name text primary key,source text,digest text,bars text);
 CREATE TABLE news(url text primary key,title text,published text,retrieved text);
 
 CREATE TABLE notes(at real,session text,note text);
+
+CREATE TABLE preferences(id integer primary key,at integer,name text,value integer);
 
 CREATE TABLE reviews(id integer primary key,day text,body text);
 

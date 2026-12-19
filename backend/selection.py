@@ -152,6 +152,12 @@ def rank(item, q, bars, evidence, status, s):
     fee = sum(intraday_charges(amount, True, q["exchange"]).values())
     result.update(
         entry=price,
+        initialStop=price * (10000 - c["stop_bp"]) // 10000 // tick * tick,
+        initialTarget=((price * (10000 + c["target_bp"]) + 9999) // 10000 + tick - 1)
+        // tick
+        * tick,
+        invalidation="Stop, trailing drawdown, trend reversal, liquidity loss, time or risk limit",
+        risks="Adverse gap, slippage, liquidity and quote loss",
         qty=qty,
         fees=fee,
         plannedLoss=amount * c["stop_bp"] // 10000 + fee,

@@ -12,12 +12,13 @@ import time
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from functools import lru_cache
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 import duckdb
 import httpx
 from defusedxml.ElementTree import fromstring
 
+from . import sources
 from . import store as st
 from .market import parse
 
@@ -78,6 +79,7 @@ def master(exchange, day):
             if a.get("tick_size") and float(a["tick_size"]).is_integer()
             else None,
             isin=a.get("isin"),
+            exchangeToken=str(a.get("exchange_token") or ""),
             exchange=exchange,
             kind=("INDEX" if a["segment"].endswith("_INDEX") else "EQ"),
         )
@@ -174,56 +176,64 @@ def warehouse(item, bars):
     return dict(symbol=name, count=len(bars))
 
 
-SOURCES = {
-    "RBI": (
-        "https://www.rbi.org.in/pressreleases_rss.xml",
-        ("www.rbi.org.in", "rbi.org.in"),
-    ),
-    "SEBI": ("https://www.sebi.gov.in/sebirss.xml", ("www.sebi.gov.in",)),
-    "BSE": (
-        "https://www.bseindia.com/data/xml/announcements.xml",
-        ("www.bseindia.com", "bseindia.com"),
-    ),
-    "NSE": (
-        "https://nsearchives.nseindia.com/content/RSS/Online_announcements.xml",
-        ("www.nseindia.com", "nsearchives.nseindia.com", "archives.nseindia.com"),
-    ),
-}
+SOURCES = sources.RSS
 
 
 def releases(source="RBI"):
-    endpoint, hosts = SOURCES[source]
+    from .evidence import ingest
+
+    sources.require(source)
+    endpoint, _ = SOURCES[source]
     root = fromstring(get(endpoint).content)
-    stamp = now().isoformat()
+    stamp = now()
     records = []
-    for item in root.findall("./channel/item")[:30]:
-        url = item.findtext("link", "").strip()
-        if urlsplit(url).hostname not in hosts or not url.startswith("https://"):
-            continue
-        title = html.unescape(re.sub("<[^>]*>", "", item.findtext("title", "")))
-        raw = item.findtext("pubDate", "").strip()
-        try:
-            if source == "SEBI":
-                pub = datetime.strptime(raw, "%d %b, %Y %z").date()
-                if pub > now().date():
-                    continue
-            else:
-                pub = (
-                    datetime.strptime(raw, "%d-%b-%Y %H:%M:%S")
-                    if source == "BSE"
-                    else parsedate_to_datetime(raw)
-                )
-                if pub.tzinfo is None:
-                    pub = pub.replace(tzinfo=IST)
-                if pub > now():
-                    continue
-        except (ValueError, TypeError):
-            continue
-        records.append((url, title, pub.isoformat(), stamp))
+    with st.transaction() as db:
+        for item in root.findall("./channel/item")[:30]:
+
+            def clean(tag):
+                return " ".join(
+                    html.unescape(
+                        re.sub("<[^>]*>", " ", item.findtext(tag, ""))
+                    ).split()
+                )[:1500]
+
+            raw = clean("pubDate")
+            try:
+                if source == "SEBI":
+                    parsed = datetime.strptime(raw, "%d %b, %Y %z")
+                    pub = (
+                        parsed.astimezone(IST).date().isoformat()
+                        if parsed.utcoffset() == IST.utcoffset(None)
+                        else ""
+                    )
+                elif source == "BSE":
+                    pub = (
+                        datetime.strptime(raw, "%d-%b-%Y %H:%M:%S")
+                        .replace(tzinfo=IST)
+                        .isoformat()
+                    )
+                else:
+                    pub = parsedate_to_datetime(raw).isoformat()
+            except (TypeError, ValueError, OverflowError):
+                pub = ""
+            url = clean("link")
+            title = clean("title")
+            result = ingest(
+                db,
+                source,
+                url,
+                title,
+                pub,
+                stamp,
+                clean("description"),
+                clean("scripcode"),
+                clean("guid"),
+            )
+            if result in (sources.PRIMARY, sources.UNVERIFIED):
+                records.append((url, title, pub, stamp.isoformat()))
+        db.executemany("insert or ignore into news values(?,?,?,?)", records)
     if not records:
         raise ValueError("DATA UNAVAILABLE")
-    with st.transaction() as db:
-        db.executemany("insert or replace into news values(?,?,?,?)", records)
     return records
 
 

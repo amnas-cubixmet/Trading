@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 from websockets.sync.client import connect
 
-from . import company, review
+from . import company, evidence, review, sources
 from . import store as st
 from .engine import Config, account, execute, signal, submit
 from .market import features
@@ -39,7 +39,7 @@ def session(t, open_segment, calendar):
     )
 
 
-def classify(q, connected, opened, ts):
+def classify(q, connected, opened, ts, threshold=3):
     if not connected or not q:
         return "UNAVAILABLE"
     if not opened:
@@ -47,7 +47,7 @@ def classify(q, connected, opened, ts):
     age = ts - q["ltt"]
     if age < 0 or age > 10 or ts - q["received"] > 5:
         return "STALE"
-    if age > 3 or not q["stream"]:
+    if age > min(threshold, 3) or not q["stream"] or q["received"] > ts + 1:
         return "DELAYED"
     return "LIVE"
 
@@ -82,6 +82,24 @@ def decode(feed, item, packet, ts):
         ),
         None,
     )
+    if daily and not (
+        0
+        < daily["low"]
+        <= min(daily["open"], daily["close"])
+        <= max(daily["open"], daily["close"])
+        <= daily["high"]
+        <= 1000000
+    ):
+        raise ValueError("Inconsistent daily OHLC")
+    if any(
+        d["bidQty"] < 0
+        or d["askQty"] < 0
+        or not 0 <= d["bid"] <= 1000000
+        or not 0 <= d["ask"] <= 1000000
+        or 0 < d["ask"] < d["bid"]
+        for d in levels
+    ):
+        raise ValueError("Inconsistent market depth")
     return dict(
         **item,
         provider="Upstox",
@@ -262,7 +280,10 @@ class Stream:
             self.disconnect()
             self.cancel = threading.Event()
             ticket = self.cancel
-        items = [resolve(k) for k in dict.fromkeys(keys)]
+        items = [
+            dict(resolve(k), freshnessMs=sources.clock_limit(k))
+            for k in dict.fromkeys(keys)
+        ]
         with self.lock:
             if ticket.is_set() or self.cancel is not ticket:
                 raise ValueError("Subscription superseded")
@@ -283,6 +304,7 @@ class Stream:
                 self.calendar.get(exchange),
             ),
             time.time(),
+            item.get("freshnessMs", 3000) / 1000,
         )
 
     @property
@@ -504,6 +526,21 @@ class Stream:
             rows = self.rankings(s)
             held = s["qty"] > 0
             row = next(r for r in rows if r["key"] == key)
+            item = next(i for i in self.items if i["key"] == key)
+            if row["eligible"] or (held and s["symbol"] == key):
+                row["financialEvidence"] = evidence.audit(
+                    db,
+                    item,
+                    datetime.fromtimestamp(q["ltt"], IST),
+                    s.get("requiresNews", False),
+                )
+                if not held and not row["financialEvidence"]["allowed"]:
+                    row.update(
+                        eligible=False,
+                        reason=row["financialEvidence"]["reason"],
+                        action="REJECT",
+                        risk="BLOCKED",
+                    )
             bars = self.windows[key].bars
             if held and s["symbol"] != key:
                 self.record(db, s, row, minute)
@@ -531,7 +568,11 @@ class Stream:
                 s["symbol"] = key
             # Reduce-only decisions use just the held instrument. No cached fills.
             item = next(i for i in self.items if i["key"] == key)
-            if self.classification(item) != "LIVE" or not self.healthy():
+            if (
+                self.classification(item) != "LIVE"
+                or not self.healthy()
+                or (not held and not self.ready(self.rankings(s)))
+            ):
                 row.update(action="REJECT", reason="STALE", risk="BLOCKED")
                 self.record(db, s, row, minute)
                 return
@@ -552,6 +593,7 @@ class Stream:
                     "bar": bars[-1] if bars else None,
                     "rank": row["rank"],
                     "analysis": row["evidence"],
+                    "financialEvidence": row.get("financialEvidence"),
                 }
                 if len(s["fills"]) > fills:
                     action = (

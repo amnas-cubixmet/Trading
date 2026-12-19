@@ -829,3 +829,25 @@ select:focus-visible {
 .chart-frame output {
   white-space: pre-wrap;
 }
+.evidence {
+  border-top: 1px solid #26354a;
+  padding: 14px 0;
+  overflow-wrap: anywhere;
+}
+.evidence a {
+  display: block;
+  margin: 6px 0;
+  font-size: 15px;
+  text-decoration: none;
+}
+.evidence small {
+  display: block;
+  line-height: 1.65;
+}
+.evidence details {
+  margin: 10px 0 0;
+}
+.evidence p {
+  margin: 8px 0;
+  color: #c3d0de;
+}
