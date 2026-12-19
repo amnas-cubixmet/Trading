@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -127,6 +128,7 @@ def health():
         worker=time.monotonic() - heartbeat < 3 and not fault,
         fault=fault,
         mode="Paper only",
+        kiteEnabled=os.getenv("TRADING_ENABLE_KITE") == "1",
     )
 
 

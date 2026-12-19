@@ -2,6 +2,7 @@
 
 import csv
 import io
+import os
 import threading
 import time
 from datetime import date, datetime
@@ -86,6 +87,8 @@ def candles(x, client):
 
 
 def history(x: Daily):
+    if os.getenv("TRADING_ENABLE_KITE") != "1":
+        raise ValueError("Kite disabled on this workstation")
     global next_request
     if not x.first < x.last < provider.now().date() or (x.last - x.first).days > 1800:
         raise ValueError("Choose completed dates within 1800 days")

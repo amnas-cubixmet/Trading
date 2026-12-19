@@ -108,10 +108,23 @@ def execute(s, b, prev, base):
         return finish(s, "Cancelled", "LIMIT_EXPIRED")
     slip = (base * c["slip_bp"] + 9999) // 10000
     price = min(base + slip, limit or base + slip) if buy else max(1, base - slip)
-    requested = size(s, price) if buy else s["qty"]
-    qty = min(
-        requested, b.get("depth", requested), min(b["volume"], prev["volume"]) // 100
+    tick = b.get("tick") or b.get("metadata", {}).get("tick") or 1
+    price = (
+        (price + tick - 1) // tick * tick if buy else max(tick, price // tick * tick)
     )
+    if buy and limit:
+        price = min(price, limit // tick * tick)
+    if price <= 0:
+        return finish(s, "Rejected", "INVALID PRICE")
+    requested = size(s, price) if buy else s["qty"]
+    if not buy and b.get("classification") == "LIVE":
+        qty = min(requested, b["depth"])
+    else:
+        qty = min(
+            requested,
+            b.get("depth", requested),
+            min(b["volume"], prev["volume"]) // 100,
+        )
     reason = check(s, b, prev, price, requested) if buy else "REDUCE_ONLY"
     order.update(requested=requested, risk=reason)
     if reason not in ("APPROVED", "REDUCE_ONLY") or qty <= 0:
@@ -136,7 +149,9 @@ def execute(s, b, prev, base):
         s["qty"] = qty
         s["entry"] = price
         s["stop"] = price * (10000 - c["stop_bp"]) // 10000
+        s["stop"] = max(tick, s["stop"] // tick * tick)
         s["target"] = (price * (10000 + c["target_bp"]) + 9999) // 10000
+        s["target"] = (s["target"] + tick - 1) // tick * tick
     else:
         s["cash"] += amount - charge
         basis = s["cost"] * qty // s["qty"]

@@ -9,12 +9,24 @@ from urllib.parse import urlsplit
 
 from websockets.sync.client import connect
 
+from . import review
 from . import store as st
 from .engine import Config, account, execute, signal, submit
 from .market import features
 from .provider import API, IST, get, now, resolve
 from .quote_pb2 import Packet
 from .risk import reconcile_live
+from .selection import (
+    ACTIONS,
+    MIN_BARS,
+    TRAIL_BP,
+    VERSION,
+    analysis,
+    approved,
+    book,
+    exit_rule,
+    rank,
+)
 from .technical import indicators
 
 
@@ -57,6 +69,11 @@ def decode(feed, item, packet, ts):
         if item["kind"] == "EQ"
         else []
     )
+    if item.get("tick") and any(
+        v and (abs(v * 100 - round(v * 100)) > 1e-5 or round(v * 100) % item["tick"])
+        for v in [p.ltp] + [level[k] for level in levels for k in ("ask", "bid")]
+    ):
+        raise ValueError("Off-tick quote")
     daily = next(
         (
             dict(open=b.open, high=b.high, low=b.low, close=b.close)
@@ -82,19 +99,25 @@ def decode(feed, item, packet, ts):
 
 
 def transact(s, q, bars):
-    if not q["depth"] or len(bars) < 35:
+    """Called under the stream lock and inside the account transaction."""
+    buy = not s["qty"]
+    if not q.get("depth") or (buy and len(bars) < MIN_BARS):
         return "NO VALID SIGNAL"
+    if q.get("key", s["symbol"]) != s["symbol"]:
+        return "INSTRUMENT MISMATCH"
     d = q["depth"][0]
     if (
-        not 0 < d["bid"] <= q["ltp"] * 1.005
-        or not d["bid"] <= d["ask"] <= d["bid"] * 1.003
+        not 0 < d["bid"] <= d["ask"]
+        or d["bidQty"] <= 0
+        or d["bid"] > q["ltp"] * 1.005
         or d["ask"] < q["ltp"] * 0.995
-        or min(d["bidQty"], d["askQty"]) <= 0
     ):
         return "INVALID BOOK"
+    if buy and (not approved(s) or d["ask"] > d["bid"] * 1.003 or d["askQty"] <= 0):
+        return "INVALID ENTRY"
     clock = datetime.fromtimestamp(q["ltt"], IST)
     minute = int(q["ltt"] // 60) * 60
-    if minute - bars[-1]["minute"] != 60 or q["ltt"] <= s.get("last", 0):
+    if q["ltt"] <= s.get("last", 0) or (buy and minute - bars[-1]["minute"] != 60):
         return "STALE"
     if s.get("day") != str(clock.date()):
         s.update(day=str(clock.date()), opening=s["equity"])
@@ -102,56 +125,107 @@ def transact(s, q, bars):
     s["equity"] = s["cash"] + s["qty"] * mark
     s["peak"] = max(s["peak"], s["equity"])
     s["drawdown"] = 100 * (1 - s["equity"] / s["peak"])
-    cfg = s["config"]
     s["maxDD"] = max(s["maxDD"], s["drawdown"])
-    decision = signal(bars, len(bars) - 1, cfg, s["qty"])
-    reason = "Trend"
-    if s["qty"] and (
-        mark <= s["stop"]
-        or mark >= s["target"]
-        or clock.hour * 60 + clock.minute >= 925
-    ):
-        decision = "Sell"
-        reason = "PROTECTIVE"
-    if decision not in ("Buy", "Sell"):
-        return decision
-    buy = decision == "Buy"
-    if buy and (
-        clock.hour * 60 + clock.minute >= 920 or s.get("entryMinute", 0) >= minute - 60
-    ):
-        return "ENTRY BLOCKED"
-    if buy and (s["opening"] - s["equity"]) * 10000 >= s["opening"] * cfg["daily_bp"]:
-        return "DAILY LIMIT"
     if buy:
-        remaining = (
-            s["opening"] * cfg["daily_bp"] - max(0, s["opening"] - s["equity"]) * 10000
-        )
-        if remaining <= s["equity"] * cfg["risk_bp"]:
-            return "DAILY LIMIT"
+        if (
+            not 555 <= clock.hour * 60 + clock.minute < 920
+            or s.get("entryMinute", 0) >= minute - 60
+            or s.get("exitMinute", 0) >= minute
+        ):
+            return "ENTRY BLOCKED"
+        if signal(bars, len(bars) - 1, s["config"], False) != "Buy":
+            return "WAIT"
+        reason = "Trend"
+    else:
+        reason = exit_rule(s, q, bars)
+        if not reason:
+            return "HOLD"
+        s["reduce"] = reason
     base = round(d["ask" if buy else "bid"] * 100)
     b = dict(
         time=clock.isoformat(),
         minute=minute,
         open=mark,
-        volume=bars[-1]["volume"],
+        volume=bars[-1]["volume"] if bars else 0,
         depth=d["askQty" if buy else "bidQty"],
         classification="LIVE",
         exchange=q["exchange"],
+        tick=q.get("tick") or 1,
     )
-    submit(s, b, decision, reason)
-    execute(s, b, bars[-1], base)
+    submit(s, b, "Buy" if buy else "Sell", reason)
+    before = len(s["fills"])
+    execute(s, b, bars[-1] if bars else None, base)
+    s["orders"][-1].update(instrument=s["symbol"], version=VERSION, trigger=reason)
     if buy:
         s["entryMinute"] = minute
+    if len(s["fills"]) > before:
+        f = s["fills"][-1]
+        f.update(instrument=s["symbol"], version=VERSION)
+        if buy:
+            s.update(
+                opened=q["ltt"],
+                highWater=f["price"],
+                trailing=f["price"] * (10000 - TRAIL_BP) // 10000,
+            )
+            s.pop("reduce", None)
+        elif not s["qty"]:
+            s["exitMinute"] = minute
+            s.pop("reduce", None)
     s.update(last=q["ltt"], equity=s["cash"] + s["qty"] * mark)
     s["drawdown"] = 100 * (1 - s["equity"] / s["peak"])
     s["maxDD"] = max(s["maxDD"], s["drawdown"])
+    reconcile_live(s)
     if (
-        s["cash"] < 0
-        or s["qty"] < 0
-        or s["cash"] != cfg["capital"] * 100 + sum(s["trades"]) + s["pnl"] - s["cost"]
+        s["cash"]
+        != s["config"]["capital"] * 100 + sum(s["trades"]) + s["pnl"] - s["cost"]
     ):
-        raise RuntimeError("Ledger")
+        raise RuntimeError("Ledger mismatch")
     return s["orders"][-1]["status"] + " · " + s["orders"][-1]["reason"]
+
+
+class Window:
+    def __init__(self):
+        self.bars = []
+        self.current = None
+        self.evidence = {}
+
+    def append(self, q, prev):
+        minute = int(q["ltt"] // 60) * 60
+        price = round(q["ltp"] * 100)
+        delta = q["volume"] - prev["volume"] if prev else 0
+        if not self.current or minute != self.current["minute"]:
+            if (
+                self.current
+                and not self.current["partial"]
+                and minute - self.current["minute"] == 60
+            ):
+                self.bars = features((self.bars + [self.current])[-375:], 8, 21)
+                self.evidence = analysis(self.bars)
+            self.current = dict(
+                time=datetime.fromtimestamp(minute, IST).isoformat(),
+                minute=minute,
+                open=price,
+                high=price,
+                low=price,
+                close=price,
+                volume=delta,
+                partial=self.current is None,
+                instrument=q["key"],
+                exchange=q["exchange"],
+                provider="Upstox",
+                received=q["received"],
+                classification="LIVE",
+                freshness="Observed",
+            )
+        else:
+            b = self.current
+            b.update(
+                high=max(b["high"], price),
+                low=min(b["low"], price),
+                close=price,
+                volume=b["volume"] + delta,
+                received=q["received"],
+            )
 
 
 class Stream:
@@ -162,10 +236,10 @@ class Stream:
         self.quotes = {}
         self.connected = self.armed = False
         self.info = "Disconnected"
-        self.bars = []
+        self.windows = {}
         self.status = {}
         self.calendar = {}
-        self.current = None
+        self.events = {}
         self.decision = "NO VALID SIGNAL"
         self.healthy = lambda: False
 
@@ -174,8 +248,8 @@ class Stream:
             self.cancel.set()
             self.connected = self.armed = False
             self.info = "Disconnected"
-            self.bars = []
-            self.current = None
+            self.windows = {}
+            self.events = {}
             self.quotes = {}
             self.items = []
 
@@ -207,14 +281,47 @@ class Stream:
             time.time(),
         )
 
+    @property
+    def universe(self):
+        return [item for item in self.items if item.get("kind", "EQ") == "EQ"]
+
+    @property
+    def bars(self):
+        return (
+            self.windows.get(self.items[0]["key"], Window()).bars if self.items else []
+        )
+
     def watchdog(self):
         with self.lock:
-            if self.armed and (
-                not self.healthy()
-                or not self.items
-                or self.classification(self.items[0]) != "LIVE"
-            ):
+            if self.armed and (not self.healthy() or not self.items):
                 self.armed = False
+                self.decision = "REJECT"
+
+    def rankings(self, s):
+        rows = []
+        for item in self.universe:
+            key = item["key"]
+            w = self.windows.get(key, Window())
+            rows.append(
+                rank(
+                    item,
+                    self.quotes.get(key),
+                    w.bars,
+                    w.evidence,
+                    self.classification(item),
+                    s,
+                )
+            )
+        rows.sort(
+            key=lambda r: (
+                not r["eligible"],
+                -(r["score"] if r["score"] is not None else -1e9),
+                r["key"],
+            )
+        )
+        for n, r in enumerate(rows, 1):
+            r["rank"] = n
+        return rows
 
     def snapshot(self):
         with self.lock:
@@ -225,24 +332,39 @@ class Stream:
                 )
                 for a in self.items
             ]
-            if (
-                not quotes
-                or quotes[0]["classification"] != "LIVE"
-                or not self.healthy()
-            ):
-                self.armed = False
             with st.transaction() as db:
                 record = db.execute("select body from live where id=1").fetchone()
             paper = json.loads(record[0]) if record else None
-            if (
-                paper
-                and quotes
-                and quotes[0]["classification"] == "LIVE"
-                and paper["symbol"] == quotes[0]["key"]
-            ):
-                paper["equity"] = paper["cash"] + paper["qty"] * round(
-                    quotes[0]["ltp"] * 100
+            if paper:
+                quote = next(
+                    (
+                        r
+                        for r in quotes
+                        if r["key"] == paper["symbol"] and r["classification"] == "LIVE"
+                    ),
+                    None,
                 )
+                paper["fresh"] = bool(quote) or not paper["qty"]
+                if quote:
+                    paper["equity"] = paper["cash"] + paper["qty"] * round(
+                        quote["ltp"] * 100
+                    )
+                paper["realised"] = sum(paper["trades"]) + paper["pnl"]
+                paper["unrealised"] = (
+                    paper["equity"] - paper["cash"] - paper["cost"]
+                    if paper["fresh"]
+                    else None
+                )
+            rows = self.rankings(paper if self.armed else None)
+            if not self.ready(rows):
+                for r in rows:
+                    if r["eligible"]:
+                        r.update(
+                            eligible=False,
+                            risk="BLOCKED",
+                            reason="UNIVERSE DATA UNAVAILABLE",
+                            action="REJECT",
+                        )
             return dict(
                 connection=self.info,
                 armed=self.armed,
@@ -251,165 +373,239 @@ class Stream:
                 decision=self.decision if self.armed else "NO VALID SIGNAL",
                 paper=paper,
                 indicators=indicators(self.bars),
+                ranking=rows,
+                version=VERSION,
+                events=list(self.events.values()),
+                entryReady=self.armed and self.ready(rows),
             )
+
+    def ready(self, rows):
+        return (
+            bool(rows)
+            and self.healthy()
+            and all(
+                r["freshness"] == "LIVE" and book(self.quotes[r["key"]]) for r in rows
+            )
+        )
 
     def arm(self, capital):
         with self.lock:
-            if (
-                not self.items
-                or self.items[0]["kind"] != "EQ"
-                or self.classification(self.items[0]) != "LIVE"
-                or len(self.bars) < 35
-                or not self.healthy()
-            ):
-                raise ValueError(
-                    "Need fresh cash quotes and 35 consecutive completed minutes"
-                )
+            if not self.universe or not self.healthy():
+                raise ValueError("Select cash equities and check worker")
             with st.transaction() as db:
                 if not db.execute("select 1 from state").fetchone():
                     raise ValueError("Create historical account first")
                 a = st.read(db)
                 if a["status"] in ("Stopped", "Fault", "Running"):
                     raise ValueError("Unlock or pause replay")
-                key = self.items[0]["key"]
-                quote = self.quotes.get(key)
-                if (
-                    not quote
-                    or not quote["depth"]
-                    or not quote["volume"]
-                    or int(quote["ltt"] // 60) * 60 - self.bars[-1]["minute"] != 60
-                ):
-                    raise ValueError("Depth, volume or last completed bar unavailable")
                 record = db.execute("select body from live where id=1").fetchone()
                 if record:
                     s = json.loads(record[0])
                     reconcile_live(s)
-                    if s["symbol"] != key or s["config"]["capital"] != capital:
-                        raise ValueError(
-                            "Resume existing paper account with same instrument and capital"
-                        )
+                    if s["config"]["capital"] != capital:
+                        raise ValueError("Use existing virtual capital")
+                    if not approved(s) and not s["qty"]:
+                        raise ValueError("Unapproved strategy")
+                    for old in s["orders"] + s["fills"]:
+                        old.setdefault("instrument", s["symbol"])
                 else:
-                    s = account(key, Config(capital=capital).model_dump())
+                    s = account(
+                        self.universe[0]["key"], Config(capital=capital).model_dump()
+                    )
                     s["status"] = "Paper"
-                    db.execute("insert into live values(1,?)", (json.dumps(s),))
+                if s["qty"]:
+                    if not any(
+                        i["key"] == s["symbol"] and self.classification(i) == "LIVE"
+                        for i in self.universe
+                    ):
+                        raise ValueError("Include held instrument with fresh quotes")
+                elif not self.ready(self.rankings(s)):
+                    raise ValueError(
+                        "Need fresh quotes and depth for all cash equities"
+                    )
+                s.setdefault("version", VERSION)
+                db.execute("insert or replace into live values(1,?)", (json.dumps(s),))
                 st.save(db, a, "Live paper enabled")
             self.armed = True
+            self.decision = "WAIT"
 
     def update(self, q):
-        prev = self.quotes.get(q["key"])
-        if prev and q["ltt"] < prev["ltt"]:
-            self.armed = False
-            self.bars = []
-            self.current = None
+        key = q["key"]
+        item = next((i for i in self.items if i["key"] == key), None)
+        if not item:
             return
-        if prev and q["ltt"] == prev["ltt"]:
-            if q["ltp"] != prev["ltp"]:
+        prev = self.quotes.get(key)
+        if prev and q["ltt"] <= prev["ltt"]:
+            if q["ltt"] < prev["ltt"] or q["ltp"] != prev["ltp"]:
+                self.windows.pop(key, None)
+                self.quotes.pop(key, None)
                 self.armed = False
+                self.decision = "REJECT"
             return
-        self.quotes[q["key"]] = q
-        if q["key"] != self.items[0]["key"]:
+        self.quotes[key] = q
+        if item.get("kind") == "INDEX":
             return
-        if self.classification(q) != "LIVE":
-            self.armed = False
-            self.current = None
-            self.bars = []
+        if self.classification(item) != "LIVE" or not q.get("volume"):
+            self.windows.pop(key, None)
+            self.decision = "REJECT"
             return
-        minute = int(q["ltt"] // 60) * 60
-        price = round(q["ltp"] * 100)
-        volume = q["volume"] or 0
-        if prev and (volume < (prev["volume"] or 0) or q["ltt"] - prev["ltt"] > 3):
-            self.armed = False
-            self.bars = []
-            self.current = None
-        delta = volume - (prev["volume"] or 0) if prev else 0
-        if not self.current or minute != self.current["minute"]:
-            if (
-                self.current
-                and not self.current["partial"]
-                and minute - self.current["minute"] == 60
-            ):
-                self.bars = features((self.bars + [self.current])[-375:], 8, 21)
-            self.current = dict(
-                time=datetime.fromtimestamp(minute, IST).isoformat(),
-                minute=minute,
-                open=price,
-                high=price,
-                low=price,
-                close=price,
-                volume=delta,
-                partial=self.current is None,
-                instrument=q["key"],
-                exchange=q["exchange"],
-                provider="Upstox",
-                received=q["received"],
-                classification="LIVE",
-                freshness="Observed",
-            )
-        else:
-            b = self.current
-            b.update(
-                high=max(b["high"], price),
-                low=min(b["low"], price),
-                close=price,
-                volume=b["volume"] + delta,
-                received=q["received"],
-            )
-        if self.armed and (not q["depth"] or volume <= 0):
-            self.armed = False
-            self.decision = "MISSING DEPTH OR VOLUME"
+        if prev and (
+            q["volume"] < (prev.get("volume") or 0) or q["ltt"] - prev["ltt"] > 3
+        ):
+            self.windows.pop(key, None)
+            if not self.healthy():
+                self.armed = False
+            prev = None
+        w = self.windows.setdefault(key, Window())
+        w.append(q, prev)
         if self.armed:
-            with st.transaction() as db:
-                if (
-                    not self.healthy()
-                    or st.read(db)["status"] in ("Stopped", "Fault", "Running")
-                    or self.classification(q) != "LIVE"
-                ):
-                    self.armed = False
-                    return
-                s = json.loads(
-                    db.execute("select body from live where id=1").fetchone()[0]
+            try:
+                self.evaluate(q)
+            except Exception:
+                self.armed = False
+                self.decision = "REJECT"
+                raise
+
+    def evaluate(self, q):
+        key = q["key"]
+        minute = int(q["ltt"] // 60) * 60
+        with st.transaction() as db:
+            if not self.healthy() or st.read(db)["status"] in (
+                "Stopped",
+                "Fault",
+                "Running",
+            ):
+                self.armed = False
+                return
+            s = json.loads(db.execute("select body from live where id=1").fetchone()[0])
+            if s.get("day") != str(datetime.fromtimestamp(q["ltt"], IST).date()):
+                s.update(
+                    day=str(datetime.fromtimestamp(q["ltt"], IST).date()),
+                    opening=s["equity"],
                 )
-                if s["symbol"] != q["key"]:
-                    raise ValueError("Instrument mismatch")
-                before = len(s["orders"])
-                self.decision = transact(s, q, self.bars)
-                minute = int(q["ltt"] // 60)
-                order_id = len(s["orders"]) if len(s["orders"]) > before else None
-                if order_id:
-                    reconcile_live(s)
-                    s["orders"][-1]["evidence"] = {
-                        "provider": "Upstox",
-                        "ltt": q["ltt"],
-                        "received": q["received"],
-                        "instrument": q["key"],
-                        "best": q["depth"][0],
-                        "ltp": q["ltp"],
-                        "bar": self.bars[-1],
-                    }
-                if order_id or s.get("event") != [minute, self.decision]:
-                    s["event"] = [minute, self.decision]
-                    db.execute(
-                        "INSERT INTO decisions(at,instrument,exchange_time,outcome,equity,cash,qty,fees,drawdown,order_id) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                        (
-                            time.time(),
-                            q["key"],
-                            q["ltt"],
-                            self.decision,
-                            s["equity"],
-                            s["cash"],
-                            s["qty"],
-                            s["fees"],
-                            s["drawdown"],
-                            order_id,
-                        ),
+            rows = self.rankings(s)
+            held = s["qty"] > 0
+            row = next(r for r in rows if r["key"] == key)
+            bars = self.windows[key].bars
+            if held and s["symbol"] != key:
+                self.record(db, s, row, minute)
+                return
+            if not held:
+                if not self.ready(rows):
+                    row.update(
+                        action="REJECT",
+                        reason="UNIVERSE DATA UNAVAILABLE",
+                        risk="BLOCKED",
                     )
-                if self.decision in (
-                    "INVALID BOOK",
-                    "STALE",
-                    "DAILY LIMIT",
-                ) or self.decision.startswith("Rejected"):
-                    self.armed = False
-                db.execute("update live set body=? where id=1", (json.dumps(s),))
+                elif row["eligible"] and any(
+                    int(r["timestamp"] // 60) * 60 != minute for r in rows
+                ):
+                    row.update(action="WAIT", reason="ALIGNING MINUTES", risk="BLOCKED")
+                elif row["eligible"] and row["rank"] > 1:
+                    row.update(action="WAIT", reason="OUTRANKED", risk="BLOCKED")
+                if (
+                    row["action"] == "REJECT"
+                    or not row["eligible"]
+                    or row["risk"] == "BLOCKED"
+                ):
+                    self.record(db, s, row, minute)
+                    return
+                s["symbol"] = key
+            # Reduce-only decisions use just the held instrument. No cached fills.
+            item = next(i for i in self.items if i["key"] == key)
+            if self.classification(item) != "LIVE" or not self.healthy():
+                row.update(action="REJECT", reason="STALE", risk="BLOCKED")
+                self.record(db, s, row, minute)
+                return
+            before = len(s["orders"])
+            fills = len(s["fills"])
+            result = transact(s, q, bars)
+            order_id = None
+            if len(s["orders"]) > before:
+                o = s["orders"][-1]
+                order_id = o["id"]
+                o["evidence"] = {
+                    "provider": "Upstox",
+                    "ltt": q["ltt"],
+                    "received": q["received"],
+                    "instrument": key,
+                    "best": q["depth"][0],
+                    "ltp": q["ltp"],
+                    "bar": bars[-1] if bars else None,
+                    "rank": row["rank"],
+                    "analysis": row["evidence"],
+                }
+                if len(s["fills"]) > fills:
+                    action = (
+                        "BUY"
+                        if not held
+                        else ("SELL" if o["trigger"] == "TREND REVERSAL" else "EXIT")
+                    )
+                    row.update(
+                        action=action,
+                        reason=o["trigger"],
+                        risk=o["risk"],
+                        fill=s["fills"][-1],
+                    )
+                    if not held:
+                        s["entryForecast"] = row["evidence"]
+                    elif not s["qty"]:
+                        review.close_trade(db, s, q, o["trigger"])
+                else:
+                    row.update(action="REJECT", reason=o["reason"], risk="BLOCKED")
+            elif result == "HOLD":
+                row.update(
+                    action="HOLD", reason="POSITION WITHIN LIMITS", risk="MONITORED"
+                )
+            else:
+                row.update(action="REJECT", reason=result, risk="BLOCKED")
+            self.record(db, s, row, minute, order_id)
+            db.execute("update live set body=? where id=1", (json.dumps(s),))
+
+    def record(self, db, s, row, minute, order_id=None):
+        key = row["key"]
+        event = dict(
+            row,
+            orderId=order_id,
+            at=time.time(),
+            position=s["qty"],
+            stop=s.get("stop"),
+            trail=s.get("trailing"),
+            target=s.get("target"),
+            equity=s["equity"],
+        )
+        if event["action"] not in ACTIONS:
+            raise ValueError("Invalid action")
+        last = self.events.get(key)
+        if (
+            not order_id
+            and last
+            and last["reason"] == event["reason"]
+            and int(last["timestamp"] // 60) * 60 == minute
+        ):
+            return
+        if not s["qty"] or key == s["symbol"]:
+            self.decision = event["action"]
+        cur = db.execute(
+            "insert into decisions(at,instrument,exchange_time,outcome,equity,cash,qty,fees,drawdown,order_id) values(?,?,?,?,?,?,?,?,?,?)",
+            (
+                event["at"],
+                key,
+                event["timestamp"],
+                event["action"],
+                s["equity"],
+                s["cash"],
+                s["qty"],
+                s["fees"],
+                s["drawdown"],
+                order_id,
+            ),
+        )
+        db.execute(
+            "insert into evidence values(?,?)",
+            (cur.lastrowid, json.dumps(event, allow_nan=False)),
+        )
+        self.events[key] = event
 
     def loop(self, items, token, cancel):
         delay = 2
@@ -486,8 +682,8 @@ class Stream:
                     if cancel.is_set():
                         return
                     self.connected = self.armed = False
-                    self.bars = []
-                    self.current = None
+                    self.windows = {}
+                    self.events = {}
                     self.quotes = {}
                     if str(e) in ("Provider HTTP 401", "Provider HTTP 403"):
                         self.info = "Authentication failed"

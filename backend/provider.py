@@ -74,6 +74,10 @@ def master(exchange, day):
             key=a["instrument_key"],
             symbol=a["trading_symbol"],
             name=a["name"],
+            tick=int(a["tick_size"])
+            if a.get("tick_size") and float(a["tick_size"]).is_integer()
+            else None,
+            isin=a.get("isin"),
             exchange=exchange,
             kind=("INDEX" if a["segment"].endswith("_INDEX") else "EQ"),
         )
@@ -130,6 +134,7 @@ def history(key, first, last):
             provider="Upstox",
             exchange=item["exchange"],
             instrument=key,
+            metadata=item,
             exchangeTime=d.isoformat(),
             received=stamp,
             classification="HISTORICAL",
@@ -279,6 +284,7 @@ def monitor(key, first, last, interval):
             volume=v,
             exchangeTime=iso,
             instrument=key,
+            metadata=item,
             provider="Upstox",
             exchange=item["exchange"],
             received=stamp,

@@ -8,7 +8,7 @@ import time
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from .. import store
+from .. import review, store
 from ..market import features
 from ..research import Ollama
 from .agents import registry, research
@@ -119,6 +119,13 @@ def collect(db):
 
 def process():
     with store.transaction() as db:
+        if (
+            db.execute("SELECT count(*) FROM studies WHERE state='queued'").fetchone()[
+                0
+            ]
+            < 8
+        ):
+            review.follow_up(db)
         collect(db)
         job = db.execute(
             "SELECT id,inputs FROM studies WHERE state='queued' ORDER BY id LIMIT 1"
