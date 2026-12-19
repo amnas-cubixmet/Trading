@@ -1,25 +1,26 @@
 import asyncio
-import base64
 import json
 import sqlite3
-import tempfile
 import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
-from pathlib import Path
+from datetime import date
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from . import provider
 from . import store as st
 from .engine import Config, report, run
-from .market import parse
+from .live import stream
 from .research import Ollama, compare
+from .technical import indicators
 
 origins = ["http://localhost:3000", "http://127.0.0.1:3000"]
 prefix = "/api/v1"
@@ -34,6 +35,9 @@ def worker(done):
     while not done.wait(0.15):
         try:
             with st.transaction() as db:
+                if not db.execute("select 1 from state").fetchone():
+                    heartbeat = time.monotonic()
+                    continue
                 s = st.read(db)
                 if fault and s["status"] == "Running":
                     st.halt(db, s, "Fault")
@@ -58,6 +62,7 @@ async def lifespan(app):
     lock = sqlite3.connect(st.ROOT / "leader.db", timeout=0)
     lock.execute("begin exclusive")
     st.boot()
+    stream.healthy = lambda: health()["worker"]
     fault = False
     heartbeat = time.monotonic()
     done = threading.Event()
@@ -66,6 +71,7 @@ async def lifespan(app):
     try:
         yield
     finally:
+        stream.disconnect()
         done.set()
         await asyncio.to_thread(t.join)
         lock.close()
@@ -112,19 +118,22 @@ def health():
     return dict(
         worker=time.monotonic() - heartbeat < 3 and not fault,
         fault=fault,
-        mode="Historical paper only",
+        mode="Paper only",
     )
 
 
 @app.get(prefix + "/state")
 def state():
     with st.transaction() as db:
+        if not db.execute("select 1 from state").fetchone():
+            return dict(unavailable=True, version=None, **health())
         s = st.read(db)
         data = st.rows(db, s["symbol"], s["config"])
         return dict(
             **s,
             **health(),
             bars=data[: s["i"]],
+            indicators=indicators(data[: s["i"]]),
             total=len(data),
             report=report(s, data),
             markets=[
@@ -155,7 +164,7 @@ async def events(ws: WebSocket):
         while True:
             with st.transaction() as db:
                 version = db.execute(
-                    "select json_extract(body,'$.version') from state"
+                    "select max(json_extract(body,'$.version')) from state"
                 ).fetchone()[0]
             await ws.send_json(dict(version=version, **health()))
             await asyncio.sleep(0.55)
@@ -171,6 +180,7 @@ class Command(BaseModel):
     config: Config = Config()
     start: int = Field(100, ge=1, le=5000)
     speed: int = Field(1, ge=1, le=5)
+    test_id: int = 0
     note: str = Field("", max_length=1000)
 
 
@@ -207,6 +217,15 @@ def command(x: Command):
             and s["status"] in ("Paused", "Complete")
             and health()["worker"]
         ):
+            proof = db.execute(
+                "select body from archive where id=? and kind='Backtest'", (x.test_id,)
+            ).fetchone()
+            if (
+                not proof
+                or json.loads(proof[0])["config"] != x.config.model_dump()
+                or json.loads(proof[0])["symbol"] != x.symbol
+            ):
+                raise ValueError("Test this configuration first")
             if s["pending"]:
                 st.finish(s, "Cancelled", "RESET")
             st.archive(db, "Paper", s)
@@ -232,53 +251,80 @@ def command(x: Command):
 
 @app.post(prefix + "/emergency-stop")
 def emergency():
+    stream.disconnect()
     with st.transaction() as db:
-        st.halt(db, st.read(db), "Stopped")
+        if db.execute("select 1 from state").fetchone():
+            st.halt(db, st.read(db), "Stopped")
     return True
 
 
-class Import(BaseModel):
-    symbol: str = Field(pattern=r"^[A-Z][A-Z0-9&._-]{0,24}$")
-    data: str
-    format: Literal["csv", "parquet"] = "csv"
+@app.exception_handler(RequestValidationError)
+async def validation(req, e):
+    return JSONResponse({"detail": e.errors()[0]["msg"][:140]}, 422)
 
 
-@app.post(prefix + "/import")
-def ingest(x: Import):
-    try:
-        raw = x.data
-        if x.format == "parquet":
-            import duckdb
+@app.get(prefix + "/search")
+def search(q: str, exchange: Literal["NSE", "BSE"]):
+    return [
+        a
+        for a in provider.master(exchange, provider.now().date()).values()
+        if q.upper() in (a["symbol"] + " " + a["name"]).upper()
+    ][:30]
 
-            with (
-                tempfile.TemporaryDirectory() as folder,
-                duckdb.connect(
-                    config={
-                        "memory_limit": "128MB",
-                        "threads": 1,
-                        "autoinstall_known_extensions": "false",
-                    }
-                ) as con,
-            ):
-                f = Path(folder) / "bars.parquet"
-                f.write_bytes(base64.b64decode(raw, validate=True))
-                table = con.read_parquet(str(f)).limit(5001)
-                if len(table.columns) != 6:
-                    raise ValueError()
-                table.write_csv(str(f.with_suffix(".csv")), header=True)
-                raw = f.with_suffix(".csv").read_text()
-        bars = parse(raw)
-    except ValueError:
-        raise
-    except Exception:
-        raise ValueError("Invalid daily OHLCV file") from None
-    with st.transaction() as db:
-        try:
-            st.dataset(db, x.symbol, bars, "Imported " + x.format)
-        except sqlite3.IntegrityError:
-            raise ValueError("Use a new dataset name") from None
-        st.save(db, st.read(db), "Import " + x.symbol)
-    return len(bars)
+
+class History(BaseModel):
+    key: str
+    first: date
+    last: date
+
+
+@app.post(prefix + "/history")
+def download(x: History):
+    return provider.warehouse(*provider.history(x.key, x.first, x.last))
+
+
+@app.post(prefix + "/news")
+def news():
+    return provider.releases()
+
+
+class Subscription(BaseModel):
+    keys: list[str] = Field(min_length=1, max_length=20)
+    token: str = Field(min_length=10, max_length=5000)
+
+
+@app.post(prefix + "/connect")
+def connect(x: Subscription):
+    stream.start(x.keys, x.token)
+    return True
+
+
+@app.get(prefix + "/feed")
+def feed():
+    return stream.snapshot()
+
+
+class Enable(BaseModel):
+    capital: int = Field(ge=100, le=10000000)
+
+
+@app.post(prefix + "/enable")
+def enable(x: Enable):
+    stream.arm(x.capital)
+    return True
+
+
+@app.post(prefix + "/disable")
+def disable():
+    with stream.lock:
+        stream.armed = False
+    return True
+
+
+@app.post(prefix + "/disconnect")
+def disconnect():
+    stream.disconnect()
+    return True
 
 
 class Experiment(BaseModel):
@@ -313,7 +359,7 @@ def archived(key: int):
         r = db.execute("select body from archive where id=?", (key,)).fetchone()
         if not r:
             raise HTTPException(404, "Report unavailable")
-        return json.loads(r[0])
+        return dict(**json.loads(r[0]), test_id=key)
 
 
 @app.get(prefix + "/models")
@@ -326,14 +372,50 @@ def models():
 
 class Review(BaseModel):
     model: str = Field(max_length=120)
+    live: bool = False
 
 
 @app.post(prefix + "/review")
 def review(x: Review):
-    with st.transaction() as db:
-        s = st.read(db)
-        metrics = report(s, st.rows(db, s["symbol"], s["config"]))
+    if x.live:
+        snap = stream.snapshot()
+        if (
+            not snap["quotes"]
+            or snap["quotes"][0]["classification"] != "LIVE"
+            or not snap["indicators"]
+        ):
+            return {"conclusion": "NO VALID SIGNAL"}
+        q = snap["quotes"][0]
+        metrics = dict(
+            instrument=q["key"],
+            evidence=snap["indicators"],
+            freshness="LIVE",
+            asof=q["ltt"],
+            strategy="8/21 SMA trend",
+        )
+    else:
+        with st.transaction() as db:
+            s = st.read(db)
+            rows = st.rows(db, s["symbol"], s["config"])[: s["i"]]
+            if len(rows) < 35:
+                return {"conclusion": "NO VALID SIGNAL"}
+            metrics = dict(
+                instrument=rows[-1]["instrument"],
+                evidence=indicators(rows),
+                freshness="HISTORICAL",
+                asof=rows[-1]["time"],
+                strategy=s["config"]["strategy"],
+                signal=s["signal"],
+            )
     try:
-        return Ollama().review(x.model, metrics)
+        answer = Ollama().review(x.model, metrics)
+        return dict(
+            **metrics,
+            source="Upstox",
+            timestamp=provider.now().isoformat(),
+            risk="Gaps, spread, stale input and model error",
+            conclusion="Research only",
+            **answer.model_dump(),
+        )
     except Exception:
         raise HTTPException(503, "Model offline or invalid structured output") from None

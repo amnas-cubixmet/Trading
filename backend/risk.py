@@ -19,8 +19,13 @@ def check(s, bar, prev, price, qty):
         return "HALTED"
     if not prev or price <= 0:
         return "MISSING"
-    days = (date.fromisoformat(bar["time"]) - date.fromisoformat(prev["time"])).days
-    if not 1 <= days <= 5:
+    days = (
+        date.fromisoformat(bar["time"][:10]) - date.fromisoformat(prev["time"][:10])
+    ).days
+    if bar.get("classification") == "LIVE":
+        if bar["minute"] - prev["minute"] != 60:
+            return "STALE"
+    elif not 1 <= days <= 5:
         return "STALE"
     if s["drawdown"] >= c["drawdown_pct"]:
         return "DRAWDOWN"

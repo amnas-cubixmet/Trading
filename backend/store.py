@@ -9,14 +9,14 @@ from functools import lru_cache
 from pathlib import Path
 
 from .engine import Config, account, advance, finish, report
-from .market import features, sample
+from .market import features
 
 ROOT = Path(os.getenv("TRADING_HOME", "data"))
 
 
 def connect():
     ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
-    return sqlite3.connect(ROOT / "trading.db", timeout=5)
+    return sqlite3.connect(ROOT / "verified.db", timeout=5)
 
 
 @contextmanager
@@ -88,15 +88,15 @@ def boot():
         create table if not exists audit(at real,session text,event text,bar integer);
         create table if not exists archive(id integer primary key,at real,kind text,body text);
         create table if not exists notes(at real,session text,note text);
+        create table if not exists news(url text primary key,title text,published text,retrieved text);
+        create table if not exists live(id integer primary key,body text);
         pragma user_version=1;
         """)
     finally:
         db.close()
     with transaction() as db:
         if not db.execute("select 1 from state").fetchone():
-            for i, n in enumerate(["DEMO-A", "DEMO-B", "DEMO-C"], 1):
-                dataset(db, n, sample(i), "Synthetic")
-            fresh(db, "DEMO-A", Config().model_dump(), 100)
+            return
         s = read(db)
         if s["status"] == "Running":
             s["status"] = "Paused"

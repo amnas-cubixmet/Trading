@@ -109,7 +109,9 @@ def execute(s, b, prev, base):
     slip = (base * c["slip_bp"] + 9999) // 10000
     price = min(base + slip, limit or base + slip) if buy else max(1, base - slip)
     requested = size(s, price) if buy else s["qty"]
-    qty = min(requested, min(b["volume"], prev["volume"]) // 100)
+    qty = min(
+        requested, b.get("depth", requested), min(b["volume"], prev["volume"]) // 100
+    )
     reason = check(s, b, prev, price, requested) if buy else "REDUCE_ONLY"
     order.update(requested=requested, risk=reason)
     if reason not in ("APPROVED", "REDUCE_ONLY") or qty <= 0:

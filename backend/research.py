@@ -74,7 +74,7 @@ class Ollama:
                 model=model,
                 stream=False,
                 format=Insight.model_json_schema(),
-                prompt="Describe simulated results and one limitation. No advice or commands. "
+                prompt="Describe technical evidence and one limitation. No advice or commands. "
                 + str(metrics),
                 options=dict(temperature=0, num_predict=300),
             ),

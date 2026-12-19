@@ -7,3 +7,5 @@ numpy==2.3.5
 pytest==9.2.0
 ruff==0.17.8
 duckdb==2.0.1
+defusedxml==0.7.1
+protobuf==7.37.1
