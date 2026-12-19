@@ -38,11 +38,11 @@ with sync_playwright() as pw:
         page.screenshot(path="/tmp/ui.png")
     expect(page.locator("h1")).to_have_text("Stocks")
     expect(page.locator(".plot")).to_have_attribute("data-levels", "8")
-    expect(page.locator(".plot")).to_have_attribute("data-in-bounds","true")
+    expect(page.locator(".plot")).to_have_attribute("data-in-bounds", "true")
     page.locator(".plot").hover()
     page.mouse.wheel(0, -200)
     page.wait_for_timeout(150)
-    expect(page.locator(".plot")).to_have_attribute("data-aligned","true")
+    expect(page.locator(".plot")).to_have_attribute("data-aligned", "true")
     expect(page.locator("output")).not_to_be_empty()
     click("Levels")
     expect(page.locator(".plot")).to_have_attribute("data-levels", "0")
@@ -56,6 +56,13 @@ with sync_playwright() as pw:
     expect(page.get_by_text("Next session close", exact=False)).to_be_visible()
     click("Validation")
     click("Company & news")
+    click("5m")
+    click("Replay candles")
+    click("Next candle")
+    expect(page.locator(".replay-paper")).to_be_visible()
+    expect(page.locator(".research")).to_have_count(0)
+    click("Finish replay")
+    click("1D")
     click("Opportunities")
     click("Watchlist")
     expect(page.locator("tr").filter(has_text="RELIANCE")).to_be_visible()
@@ -78,7 +85,9 @@ with sync_playwright() as pw:
     expect(page.get_by_text("Walk-forward evaluation")).to_be_visible()
     expect(page.get_by_text("Strategy discovery")).to_be_visible()
     page.set_viewport_size({"width": 360, "height": 800})
-    assert page.locator("nav button").evaluate_all("buttons=>buttons.every(b=>b.scrollWidth<=b.clientWidth+2)")
+    assert page.locator("nav button").evaluate_all(
+        "buttons=>buttons.every(b=>b.scrollWidth<=b.clientWidth+2)"
+    )
     for tab in [
         "Research",
         "Portfolio",

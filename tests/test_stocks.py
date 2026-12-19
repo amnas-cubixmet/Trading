@@ -167,3 +167,36 @@ def test_ranked_entry_partial_gap_exit_and_restart(isolated):
         assert db.execute(
             "select count(*) from studies where origin='post-trade'"
         ).fetchone() == (1,)
+
+
+def test_intraday_causality_and_costs():
+    from backend.intraday import replay
+
+    start = datetime(2026, 12, 18, 9, 15, tzinfo=provider.IST)
+    bars = []
+    for i in range(75):
+        t = start + timedelta(minutes=i * 5)
+        p = 10000 + i * 10
+        bars.append(
+            dict(
+                time=int(t.timestamp()),
+                exchangeTime=t.isoformat(),
+                metadata={"tick": 5},
+                open=p,
+                low=p - 10,
+                high=p + 15,
+                close=p + 5,
+                volume=100000,
+                exchange="NSE",
+                instrument="X",
+                classification="HISTORICAL",
+            )
+        )
+    trace = replay(bars, 300)
+    assert replay(bars[:30], 300) == trace[:30]
+    assert trace[20]["intent"] == "Buy" and not trace[20]["fill"]
+    assert trace[21]["fill"]["price"] % 5 == 0 and trace[21]["fees"] > 0
+    assert not trace[-1]["qty"]
+    assert trace[-1]["cash"] == trace[-1]["equity"]
+    with pytest.raises(ValueError):
+        replay(bars[:2] + bars[3:], 300)

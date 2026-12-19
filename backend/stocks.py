@@ -239,7 +239,9 @@ def background(done):
                 if (
                     key
                     and key.startswith(("NSE_EQ|", "BSE_EQ|"))
-                    and day < str(provider.now().date() - timedelta(days=1))
+                    and str(provider.now().date() - timedelta(days=10))
+                    <= day
+                    < str(provider.now().date() - timedelta(days=1))
                 ):
                     cycle(
                         "extend-" + key, 21600, lambda: provider.extend(name)["symbol"]

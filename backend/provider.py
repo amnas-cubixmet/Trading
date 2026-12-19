@@ -257,6 +257,15 @@ def monitor(key, first, last, interval):
     bars = {}
     for iso, o, h, low, c, v, *_ in payload:
         t = datetime.fromisoformat(iso)
+        # Some interval endpoints include the partial period containing first.
+        if interval == "1W" and t.date() < first <= t.date() + timedelta(days=6):
+            continue
+        if (
+            interval == "1M"
+            and t.date() < first
+            and (t.year, t.month) == (first.year, first.month)
+        ):
+            continue
         if (
             t.utcoffset() != IST.utcoffset(None)
             or not first <= t.date() <= last
@@ -264,6 +273,8 @@ def monitor(key, first, last, interval):
             or t.microsecond
         ):
             raise ValueError("Timestamp mismatch")
+        if step and step < 86400 and not 555 <= t.hour * 60 + t.minute < 930:
+            continue
         if interval == "1W" and t.date() + timedelta(days=6) > last:
             continue
         if interval == "1M" and (t.year, t.month) >= (last.year, last.month):
@@ -315,9 +326,27 @@ def monitor(key, first, last, interval):
         con.sql("select unnest(?,recursive:=true)", params=[result]).write_parquet(
             str(path)
         )
+    from .intraday import replay
     from .market import features
 
+    trace = []
+    if interval in ("1m", "5m") and item["kind"] == "EQ" and item.get("tick"):
+        for i, b in enumerate(result):
+            ts = b["exchangeTime"]
+            minute = int(ts[11:13]) * 60 + int(ts[14:16])
+            if (
+                (i == 0 or result[i - 1]["exchangeTime"][:10] != ts[:10])
+                and minute != 555
+            ) or (
+                (i + 1 == len(result) or result[i + 1]["exchangeTime"][:10] != ts[:10])
+                and minute + step // 60 != 930
+            ):
+                gaps.append(ts)
+        if not gaps:
+            trace = replay(result, step)
+
     return dict(
+        trace=trace,
         session=key + interval + stamp,
         bars=features(result, 8, 21),
         fills=[],

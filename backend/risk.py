@@ -25,6 +25,9 @@ def check(s, bar, prev, price, qty):
     if bar.get("classification") == "LIVE":
         if bar["minute"] - prev["minute"] != 60:
             return "STALE"
+    elif bar.get("period"):
+        if days != 0 or bar["epoch"] - prev["epoch"] != bar["period"]:
+            return "STALE"
     elif not 1 <= days <= 5:
         return "STALE"
     if s["drawdown"] >= c["drawdown_pct"]:

@@ -135,7 +135,7 @@ def execute(s, b, prev, base):
     amount = price * qty
     charges = (
         intraday_charges(amount, buy, b["exchange"])
-        if b.get("classification") == "LIVE"
+        if b.get("classification") == "LIVE" or b.get("period")
         else dict(estimate=fee(amount, c))
     )
     charge = sum(charges.values())

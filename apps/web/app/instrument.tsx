@@ -4,18 +4,35 @@ import type { Stock, Bar, Feed, Fill } from "./stocks.types";
 import { Plot } from "./chart";
 import { request, money, pct, at, Stats, Table } from "./ui";
 
-type Frame = { session: string; bars: Bar[]; gaps?: string[] };
+type Account = {
+  intent: string;
+  qty: number;
+  stop: number;
+  target: number;
+  cash: number;
+  equity: number;
+  fees: number;
+  fill?: Fill;
+};
+type Frame = {
+  trace?: Account[];
+  session: string;
+  bars: Bar[];
+  gaps?: string[];
+};
 const intervals = ["1m", "5m", "15m", "30m", "1h", "1D", "1W", "1M", "Live"];
 export function Instrument({
   a,
   feed,
   saved,
+  onReplay,
   toggle,
   refresh,
 }: {
   a: Stock;
   feed?: Feed;
   saved: boolean;
+  onReplay: (snapshot: Stock | undefined) => void;
   toggle: () => void;
   refresh: () => void;
 }) {
@@ -25,6 +42,12 @@ export function Instrument({
     [lines, annotate] = useState(true);
   const [cursor, seek] = useState(0),
     [play, start] = useState(false);
+  useEffect(() => {
+    if (cursor) {
+      onReplay(a);
+      return () => onReplay(undefined);
+    }
+  }, [!!cursor, a.session]);
   const full = useRef<HTMLElement>(null);
   const q = feed?.quotes.find((q) => q.key === a.key);
   const live = q?.classification === "LIVE";
@@ -93,6 +116,7 @@ export function Instrument({
   }, [cursor, play, bars.length]);
   const visible = cursor ? bars.slice(0, cursor) : bars;
   const last = visible.at(-1);
+  const replay = cursor ? chart?.trace?.[cursor - 1] : undefined;
   const fills: Fill[] = realtime
     ? (feed?.paper?.fills || [])
         .filter((f) => f.instrument === a.key)
@@ -100,7 +124,9 @@ export function Instrument({
           ...f,
           time: Math.floor(Date.parse(String(f.time)) / 60000) * 60,
         }))
-    : [];
+    : replay
+      ? chart.trace.slice(0, cursor).flatMap((t) => (t.fill ? [t.fill] : []))
+      : [];
   const price = q && live ? Math.round(q.ltp * 100) : a.last.close;
   const prev = q && live ? Math.round(q.previous * 100) : a.previous;
   const info = q && live ? q.daily : a.last;
@@ -226,6 +252,9 @@ export function Instrument({
               bars: visible,
               fills,
               tick: a.tick,
+              qty: replay?.qty,
+              stop: replay?.stop,
+              target: replay?.target,
               levels: daily && lines ? a.plan?.levels : [],
             }}
           />
@@ -246,6 +275,18 @@ export function Instrument({
               {" "}
               <b>SMA 8</b> / <em>SMA 21</em> · Volume
             </span>
+          </div>
+        )}
+        {replay && (
+          <div className="replay-paper">
+            <h3>Historical paper · 8/21 trend · simulated</h3>
+            <p>
+              {replay.intent} · {replay.qty} shares · equity{" "}
+              {money(replay.equity)} · cash {money(replay.cash)} · costs{" "}
+              {money(replay.fees)}{" "}
+              {replay.fill &&
+                " · " + replay.fill.side + " at " + money(replay.fill.price)}
+            </p>
           </div>
         )}
         {chart?.gaps?.length > 0 && (

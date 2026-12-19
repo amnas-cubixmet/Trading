@@ -165,7 +165,11 @@ def transact(s, q, bars):
             s.update(
                 opened=q["ltt"],
                 highWater=f["price"],
-                trailing=f["price"] * (10000 - TRAIL_BP) // 10000,
+                trailing=f["price"]
+                * (10000 - TRAIL_BP)
+                // 10000
+                // b["tick"]
+                * b["tick"],
             )
             s.pop("reduce", None)
         elif not s["qty"]:
@@ -376,7 +380,9 @@ class Stream:
                 ranking=rows,
                 version=VERSION,
                 events=list(self.events.values()),
-                entryReady=self.armed and self.ready(rows),
+                entryReady=self.armed
+                and self.ready(rows)
+                and any(r["eligible"] for r in rows),
             )
 
     def ready(self, rows):

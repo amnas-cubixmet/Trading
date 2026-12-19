@@ -109,6 +109,7 @@ export function Stocks({
   const [rows, list] = useState<Summary[]>([]),
     [key, pick] = useState(""),
     [a, inspect] = useState<Stock>(),
+    [pinned, pin] = useState<Stock>(),
     [notice, error] = useState(""),
     [saved, save] = useState<string[]>([]),
     [rev, update] = useState(0),
@@ -119,7 +120,13 @@ export function Stocks({
     try {
       save(JSON.parse(localStorage.getItem("watchlist") || "[]"));
     } catch {}
-    const route = () => pick(decodeURIComponent(location.hash.slice(1)));
+    const route = () => {
+      try {
+        pick(decodeURIComponent(location.hash.slice(1)));
+      } catch {
+        pick("");
+      }
+    };
     route();
     window.addEventListener("hashchange", route);
     return () => window.removeEventListener("hashchange", route);
@@ -140,7 +147,10 @@ export function Stocks({
       active = false;
     };
   }, [revision, rev]);
-  const selected = rows.find((r) => r.key === key) || rows[0];
+  const selected =
+    pinned && (!key || pinned.key === key)
+      ? pinned
+      : rows.find((r) => r.key === key) || rows[0];
   useEffect(() => {
     let active = true;
     error("");
@@ -263,6 +273,7 @@ export function Stocks({
               {a && a.dataset === selected?.dataset ? (
                 <Instrument
                   key={a.session}
+                  onReplay={pin}
                   a={a}
                   feed={feed}
                   saved={saved.includes(a.key)}
