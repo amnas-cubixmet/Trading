@@ -19,3 +19,29 @@ jobs:
       - run: npm --prefix apps/web ci
       - run: npm --prefix apps/web run build
       - run: npm --prefix apps/web audit --audit-level=high
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install, build and test
+        shell: pwsh
+        run: ./scripts/setup.ps1
+      - name: Start, check and stop loopback services
+        shell: pwsh
+        run: |
+          try {
+            ./scripts/start.ps1 -NoBrowser
+            ./scripts/doctor.ps1
+            $state = Invoke-RestMethod http://127.0.0.1:8000/api/v1/state
+            if (!$state.unavailable -or !$state.worker) { throw 'Expected a clean offline installation' }
+          } finally {
+            ./scripts/stop.ps1
+          }
+          if (Test-Path data/processes.json) { throw 'Service cleanup incomplete' }
