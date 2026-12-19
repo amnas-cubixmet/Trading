@@ -405,10 +405,32 @@ function Research({ a, refresh }: { a: Stock; refresh: () => void }) {
             ))}
           </div>
           <p>
-            Check sector performance and new filings separately. Gaps, thin
-            liquidity and trend reversals can invalidate a setup. Daily scores
-            cannot place orders.
+            {a.context.sectorMean == null
+              ? "Sector comparison · DATA UNAVAILABLE."
+              : a.context.sector +
+                " peers in this universe averaged " +
+                pct(a.context.sectorMean) +
+                " for the session."}{" "}
+            Gaps, thin liquidity and trend reversals can invalidate a setup.
+            Daily scores cannot place orders.
           </p>
+          {!!a.context.peers.length && (
+            <details>
+              <summary>
+                Same-session peers ·{" "}
+                {a.context.peers.filter((r) => r.change > 0).length} of{" "}
+                {a.context.peers.length} advanced
+              </summary>
+              <Table
+                head="Verified snapshot|Change|Sector"
+                rows={a.context.peers.map((r) => [
+                  r.dataset,
+                  pct(r.change),
+                  r.sameSector ? a.context.sector : "—",
+                ])}
+              />
+            </details>
+          )}
           <details>
             <summary>Indicators and quantitative estimates</summary>
             <Stats items={a.technical} />

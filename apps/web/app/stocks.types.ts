@@ -105,6 +105,16 @@ export type Stock = Summary & {
     ranges: Record<string, [number, number]>;
   };
   validation?: Record<string, number>;
+  context: {
+    peers: {
+      key: string;
+      dataset: string;
+      change: number;
+      sameSector: boolean;
+    }[];
+    sector: string;
+    sectorMean: number;
+  };
   news: Publications;
   conflicts: string[];
   feeds: { source: string; at: number; status: string }[];

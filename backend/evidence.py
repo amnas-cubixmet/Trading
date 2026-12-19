@@ -321,8 +321,7 @@ def statements(db, key, asof):
     latest = {}
     facts = {}
     issues = set()
-    if not enabled(db, "Upstox"):
-        return latest, []
+    visible = enabled(db, "Upstox")
     for part, raw in db.execute(
         "select part,body from company where instrument=? and part!='news' order by retrieved",
         (key,),
@@ -343,7 +342,7 @@ def statements(db, key, asof):
                     issues.add(" · ".join(metric))
                 facts[metric] = v
         latest[part] = obj
-    return latest, sorted(issues)
+    return latest if visible else {}, sorted(issues)
 
 
 def audit(db, item, stamp, requires_news=False):
@@ -358,7 +357,22 @@ def audit(db, item, stamp, requires_news=False):
         {k: r[k] for k in ("source", "url", "published", "retrieved", "verdict", "ref")}
         for r in news["today"]
     ]
-    conflict = bool(issues or any(r["verdict"] == CONFLICT for r in news["excluded"]))
+    # Disabling an adapter must never clear an already known conflict.
+    disputed = db.execute(
+        """select source,code,title from bulletins where verdict=? and
+        published>=? and published<=? and retrieved<=?""",
+        (
+            CONFLICT,
+            str(stamp.astimezone(IST).date()),
+            stamp.astimezone(IST).isoformat(),
+            stamp.astimezone(IST).isoformat(),
+        ),
+    )
+    conflict = bool(
+        issues
+        or any(r["verdict"] == CONFLICT for r in news["excluded"])
+        or any(identity(dict(source=s, code=c, title=t), item) for s, c, t in disputed)
+    )
     reason = (
         "CONFLICTING REPORTS"
         if conflict

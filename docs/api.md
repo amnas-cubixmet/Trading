@@ -21,3 +21,19 @@ Base URL http://127.0.0.1:8000/api/v1. Interactive schemas at http://127.0.0.1:8
 The system WebSocket at ws://127.0.0.1:8000/ws/system broadcasts version, worker health, fault status and paper-only mode approximately every 550 ms. Clients fetch REST snapshots after changes. It cannot submit orders. Instrument quote timestamps use epoch seconds. Monitor chart timestamps are epoch seconds or daily ISO labels. Stored receipts are ISO 8601 with UTC offset. Monetary ledger fields use paise unless labelled otherwise. Percentages use percentage points.
 
 Validation errors generally return HTTP 422, a forbidden browser request 403, missing resources 404, conflicting operations 409 and unavailable model services 503. A research computation failure is reported in the job state after submission. Never derive connection health from a cached response.
+
+## Stock terminal additions
+
+| Request | Contract |
+| --- | --- |
+| GET /stocks | Newest verified snapshot per instrument. Historical group and seven check results. Damaged snapshots have no score or price. |
+| GET /stocks/detail?dataset= | Exact local dataset name. Returns daily series, context, price plan, forecast version and validation, evidence buckets and financial statement history. This is full-history research, outside strategy replay. |
+| GET /stocks/minutes?key= | Current subscribed equity only, exchange epoch seconds and integer paise. Unavailable without valid live status. |
+| POST /monitor | The 1m and 5m cash responses additionally carry a separate chronological paper trace on complete regular sessions. A gap or absent tick withholds that trace. |
+| GET /stocks/timeline?before= | Descending page of up to 100 decision IDs strictly below the cursor plus latest 50 trade reviews and 30 closing-day summaries. |
+| GET /stocks/sources | Approved endpoints, source switches, precision, interpretation boundaries, counts, preferences, roles and publication buckets. |
+| POST /stocks/sources | source and enabled update one named news or company adapter. Fixed URLs and domain trust remain code-reviewed. |
+| POST /stocks/clock | key and milliseconds, an integer from 100 to 3000. Only while disarmed. Restarts the instrument warm-up. |
+| POST /stocks/company | dataset and a request-scoped Analytics token. Only issuer-bound read requests. Returns per-endpoint status, including permission failures. |
+
+The /feed result adds ranking, entryReady, version, events and paper freshness. A precheck is advisory. An executed simulation has a persisted order ID, risk decision and fill. The news body is never a command input. Changes to preferences are append-only in SQLite. See [terminal methodology](terminal.md) for timing, units and evidence policy.

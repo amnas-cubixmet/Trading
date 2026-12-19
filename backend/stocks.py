@@ -117,6 +117,44 @@ def universe():
     )
 
 
+def peer_context(db, stock, info):
+    """Compare only verified snapshots on the same session and venue."""
+    sector = info["company"].get("profile", {}).get("data", {}).get("sector")
+    seen = {stock["key"]}
+    peers = []
+    for name, _, key, day in snapshots():
+        if key in seen or day != stock["day"]:
+            continue
+        seen.add(key)
+        try:
+            _, rows = read(name)
+        except (ValueError, RuntimeError):
+            continue
+        if rows[-1]["exchange"] != stock["exchange"]:
+            continue
+        match = False
+        if sector:
+            other = db.execute(
+                "select json_extract(body,'$.data.sector') from company where instrument=? and part='profile' order by retrieved desc limit 1",
+                (key,),
+            ).fetchone()
+            match = bool(other and other[0] == sector)
+        peers.append(
+            dict(
+                dataset=name,
+                key=key,
+                change=round(100 * (rows[-1]["close"] / rows[-2]["close"] - 1), 3),
+                sameSector=match,
+            )
+        )
+    cohort = [r["change"] for r in peers if r["sameSector"]]
+    return dict(
+        peers=peers,
+        sector=sector,
+        sectorMean=sum(cohort) / len(cohort) if cohort else None,
+    )
+
+
 @router.get("/detail")
 def detail(dataset: str):
     a, bars = analysis(dataset)
@@ -126,6 +164,7 @@ def detail(dataset: str):
             dict(a, exchangeToken=bars[-1].get("metadata", {}).get("exchangeToken")),
             bars,
         )
+        context = peer_context(db, a, info)
         health = [
             dict(source=k, at=t, status=s)
             for k, t, s in db.execute("select * from cycles where name like 'rss-%'")
@@ -157,6 +196,7 @@ def detail(dataset: str):
         ],
         **info,
         feeds=health,
+        context=context,
     )
 
 

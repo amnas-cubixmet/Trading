@@ -187,3 +187,43 @@ def test_one_bse_document_multiple_names_and_codes(db):
     assert len(e.records(db, None, NOW)["today"]) == 1
     assert len(e.records(db, META, NOW)["today"]) == 1
     assert not e.records(db, dict(META, exchangeToken="999999"), NOW)["today"]
+
+
+def test_known_conflict_survives_disabling_publisher(db):
+    add(db)
+    add(db, when=NOW - timedelta(minutes=5))
+    db.execute("insert into preferences(at,name,value) values(1,'source:BSE',0)")
+    assert e.audit(db, META, NOW)["reason"] == "CONFLICTING REPORTS"
+
+
+def test_socket_expiry_disarms_and_clears_book(monkeypatch):
+    engine = live.Stream()
+    engine.armed = engine.connected = True
+    engine.quotes["X"] = dict(ltp=20)
+
+    def mock(url, token=None):
+        if url.endswith("holidays"):
+
+            class Calendar:
+                def json(self):
+                    return dict(data=[])
+
+            return Calendar()
+        raise ValueError("Provider HTTP 401")
+
+    monkeypatch.setattr(live, "get", mock)
+    engine.loop([], "private", engine.cancel)
+    assert engine.cancel.is_set() and not engine.armed and not engine.connected
+    assert engine.info == "Authentication failed" and not engine.quotes
+
+
+def test_quote_volume_rollback_is_critical():
+    s = live.Stream()
+    s.items = [META]
+    s.classification = lambda x: "LIVE"
+    s.healthy = lambda: True
+    q = dict(key=META["key"], ltp=100, volume=1000, ltt=30, received=30, exchange="BSE")
+    s.update(q)
+    s.armed = True
+    s.update(dict(q, ltt=31, volume=999))
+    assert not s.armed and not s.quotes and not s.windows

@@ -45,9 +45,9 @@ def classify(q, connected, opened, ts, threshold=3):
     if not opened:
         return "MARKET CLOSED"
     age = ts - q["ltt"]
-    if age < 0 or age > 10 or ts - q["received"] > 5:
+    if age < 0 or age > 10 or ts - q["received"] > 5 or q["received"] > ts + 1:
         return "STALE"
-    if age > min(threshold, 3) or not q["stream"] or q["received"] > ts + 1:
+    if age > min(threshold, 3) or not q["stream"]:
         return "DELAYED"
     return "LIVE"
 
@@ -382,6 +382,25 @@ class Stream:
                     else None
                 )
             rows = self.rankings(paper if self.armed else None)
+            if any(r["eligible"] for r in rows):
+                with st.transaction() as db:
+                    for r in rows:
+                        if not r["eligible"]:
+                            continue
+                        item = next(i for i in self.universe if i["key"] == r["key"])
+                        audit = evidence.audit(
+                            db,
+                            item,
+                            datetime.fromtimestamp(r["timestamp"], IST),
+                            paper.get("requiresNews", False),
+                        )
+                        if not audit["allowed"]:
+                            r.update(
+                                eligible=False,
+                                risk="BLOCKED",
+                                reason=audit["reason"],
+                                action="REJECT",
+                            )
             if not self.ready(rows):
                 for r in rows:
                     if r["eligible"]:
@@ -404,7 +423,8 @@ class Stream:
                 events=list(self.events.values()),
                 entryReady=self.armed
                 and self.ready(rows)
-                and any(r["eligible"] for r in rows),
+                and rows[0]["eligible"]
+                and len({int(r["timestamp"] // 60) for r in rows}) == 1,
             )
 
     def ready(self, rows):
@@ -489,9 +509,13 @@ class Stream:
             self.windows.pop(key, None)
             self.decision = "REJECT"
             return
-        if prev and (
-            q["volume"] < (prev.get("volume") or 0) or q["ltt"] - prev["ltt"] > 3
-        ):
+        if prev and q["volume"] < (prev.get("volume") or 0):
+            self.windows.pop(key, None)
+            self.quotes.pop(key, None)
+            self.armed = False
+            self.decision = "REJECT"
+            return
+        if prev and q["ltt"] - prev["ltt"] > 3:
             self.windows.pop(key, None)
             if not self.healthy():
                 self.armed = False
@@ -527,14 +551,14 @@ class Stream:
             held = s["qty"] > 0
             row = next(r for r in rows if r["key"] == key)
             item = next(i for i in self.items if i["key"] == key)
-            if row["eligible"] or (held and s["symbol"] == key):
+            if row["eligible"]:
                 row["financialEvidence"] = evidence.audit(
                     db,
                     item,
                     datetime.fromtimestamp(q["ltt"], IST),
                     s.get("requiresNews", False),
                 )
-                if not held and not row["financialEvidence"]["allowed"]:
+                if not row["financialEvidence"]["allowed"]:
                     row.update(
                         eligible=False,
                         reason=row["financialEvidence"]["reason"],
@@ -566,8 +590,13 @@ class Stream:
                     self.record(db, s, row, minute)
                     return
                 s["symbol"] = key
-            # Reduce-only decisions use just the held instrument. No cached fills.
-            item = next(i for i in self.items if i["key"] == key)
+            # Reduce-only decisions must not depend on slow or missing news.
+            if held:
+                row["financialEvidence"] = {
+                    "reason": "Protective monitoring",
+                    "references": s.get("entryReferences", []),
+                }
+            # Recheck all market clocks after evidence I/O.
             if (
                 self.classification(item) != "LIVE"
                 or not self.healthy()
@@ -609,6 +638,7 @@ class Stream:
                     )
                     if not held:
                         s["entryForecast"] = row["evidence"]
+                        s["entryReferences"] = row["financialEvidence"]["references"]
                     elif not s["qty"]:
                         review.close_trade(db, s, q, o["trigger"])
                 else:
@@ -629,9 +659,9 @@ class Stream:
             orderId=order_id,
             at=time.time(),
             position=s["qty"],
-            stop=s.get("stop"),
-            trail=s.get("trailing"),
-            target=s.get("target"),
+            stop=s.get("stop") if key == s["symbol"] and s["qty"] else None,
+            trail=s.get("trailing") if key == s["symbol"] and s["qty"] else None,
+            target=s.get("target") if key == s["symbol"] and s["qty"] else None,
             equity=s["equity"],
         )
         if event["action"] not in ACTIONS:
@@ -641,6 +671,14 @@ class Stream:
             not order_id
             and last
             and last["reason"] == event["reason"]
+            and (
+                not s["qty"]
+                or key != s["symbol"]
+                or (
+                    last.get("price") == event["price"]
+                    and last.get("trail") == event["trail"]
+                )
+            )
             and int(last["timestamp"] // 60) * 60 == minute
         ):
             return
