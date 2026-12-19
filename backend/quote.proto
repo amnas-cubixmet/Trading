@@ -1,0 +1,14 @@
+syntax="proto3";
+// Wire-compatible subset of Upstox Market Data Feed V3, unknown fields ignored.
+package trading;
+message Price {double ltp=1; int64 ltt=2; double cp=4;}
+message Depth {int64 bidQty=1; double bid=2; int64 askQty=3; double ask=4;}
+message Book {repeated Depth levels=1;}
+message Bar {string interval=1; double open=2; double high=3; double low=4; double close=5; int64 volume=6; int64 ts=7;}
+message Bars {repeated Bar bars=1;}
+message Equity {Price price=1; Book book=2; Bars ohlc=4; int64 volume=6;}
+message Index {Price price=1; Bars ohlc=2;}
+message Full {Equity equity=1; Index index=2;}
+message Feed {Full full=2;}
+message Market {map<string,int32> status=1;}
+message Packet {int32 type=1; map<string,Feed> feeds=2; int64 ts=3; Market market=4;}

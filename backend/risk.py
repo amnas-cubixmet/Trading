@@ -1,0 +1,109 @@
+from datetime import date
+
+
+def fee(amount, cfg):
+    return (amount * cfg["fee_bp"] + 9999) // 10000
+
+
+def size(s, price):
+    cfg = s["config"]
+    return min(
+        s["equity"] * cfg["risk_bp"] // (price * cfg["stop_bp"]),
+        s["equity"] * cfg["allocation"] // (price * 100),
+    )
+
+
+def check(s, bar, prev, price, qty):
+    c = s["config"]
+    if s["status"] in ("Stopped", "Fault", "Complete"):
+        return "HALTED"
+    if not prev or price <= 0:
+        return "MISSING"
+    days = (
+        date.fromisoformat(bar["time"][:10]) - date.fromisoformat(prev["time"][:10])
+    ).days
+    if bar.get("classification") == "LIVE":
+        if bar["minute"] - prev["minute"] != 60:
+            return "STALE"
+    elif not 1 <= days <= 5:
+        return "STALE"
+    if s["drawdown"] >= c["drawdown_pct"]:
+        return "DRAWDOWN"
+    if abs(bar["open"] - prev["close"]) * 100 > prev["close"] * 6:
+        return "GAP"
+    if (prev["high"] - prev["low"]) * 100 > prev["close"] * 10:
+        return "VOLATILITY"
+    if prev["volume"] < 100 or bar["volume"] < 100:
+        return "LIQUIDITY"
+    if qty <= 0 or qty > size(s, price):
+        return "SIZE"
+    amount = qty * price
+    if amount + fee(amount, c) > s["cash"]:
+        return "CASH"
+    if not budget(s, price, qty, bar["open"]):
+        return "DAILY_LIMIT"
+    return "APPROVED"
+
+
+def intraday_charges(amount, buy, exchange):
+    """Illustrative cash intraday schedule. Round individual components up to paise."""
+
+    def part(x, n, d=10000000):
+        return (x * n + d - 1) // d
+
+    brokerage = min(2000, part(amount, 3000))
+    transaction = part(amount, 307 if exchange == "NSE" else 375)
+    sebi = part(amount, 10)
+    return dict(
+        brokerage=brokerage,
+        transaction=transaction,
+        sebi=sebi,
+        gst=part(brokerage + transaction + sebi, 18, 100),
+        stt=0 if buy else part(amount, 2500),
+        stamp=part(amount, 300) if buy else 0,
+    )
+
+
+def budget(s, price, quantity, open_price):
+    """Worst planned stop loss plus friction against remaining daily capacity."""
+    cfg = s["config"]
+    amount = price * quantity
+    planned = amount * cfg["stop_bp"] + 10000 * (
+        2 * fee(amount, cfg) + quantity * max(0, price - open_price)
+    )
+    opening = s.get("opening", s["equity"])
+    remaining = opening * cfg["daily_bp"] - 10000 * max(0, opening - s["equity"])
+    return planned < remaining
+
+
+def reconcile_live(s):
+    """Rebuild long position and cash independently from committed executions."""
+    qty = fees = 0
+    cash = s["config"]["capital"] * 100
+    seen = set()
+    for f in s["fills"]:
+        if (
+            f["id"] in seen
+            or f["id"] < 1
+            or f["id"] > len(s["orders"])
+            or f["side"] not in ("Buy", "Sell")
+            or min(f["qty"], f["price"]) <= 0
+            or f["fee"] < 0
+        ):
+            raise ValueError("Invalid execution record")
+        order = s["orders"][f["id"] - 1]
+        if (
+            order["id"] != f["id"]
+            or order["side"] != f["side"]
+            or "Risk Approved" not in order["history"]
+        ):
+            raise ValueError("Missing risk decision")
+        seen.add(f["id"])
+        delta = f["qty"] if f["side"] == "Buy" else -f["qty"]
+        qty += delta
+        cash -= delta * f["price"] + f["fee"]
+        fees += f["fee"]
+        if qty < 0 or cash < 0:
+            raise ValueError("Invalid long ledger")
+    if (qty, cash, fees) != (s["qty"], s["cash"], s["fees"]):
+        raise ValueError("Live ledger mismatch")
