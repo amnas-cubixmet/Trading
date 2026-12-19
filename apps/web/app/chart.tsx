@@ -8,17 +8,33 @@ import {
   createSeriesMarkers,
   ColorType,
 } from "lightweight-charts";
+import type { Bar, Fill, Level } from "./stocks.types";
+export const chartTime = (value: string | number) =>
+  typeof value === "number" ? value + 19800 : value;
+type ChartState = {
+  session: string;
+  bars: Bar[];
+  fills: Fill[];
+  levels?: Level[];
+  qty?: number;
+  target?: number;
+  stop?: number;
+  curve?: Record<string, number>[];
+  tick?: number;
+};
 export function Plot({
   s,
   metric,
   overlay = true,
 }: {
-  s: any;
+  s: ChartState;
   metric?: string;
   overlay?: boolean;
 }) {
   const el = useRef<HTMLDivElement>(null),
     plot = useRef<any>(null);
+  const priceBounds = useRef<number[]>([]);
+  const label = useRef<HTMLOutputElement>(null);
   useEffect(() => {
     const chart = createChart(el.current!, {
       autoSize: true,
@@ -49,6 +65,19 @@ export function Plot({
       };
     else {
       const candles = chart.addSeries(CandlestickSeries, {
+        priceFormat: { type: "price", precision: 2, minMove: 0.01 },
+        autoscaleInfoProvider(original) {
+          const info = original();
+          if (!info?.priceRange || !priceBounds.current.length) return info;
+          const { minValue, maxValue } = info.priceRange;
+          return {
+            ...info,
+            priceRange: {
+              minValue: Math.min(minValue, ...priceBounds.current),
+              maxValue: Math.max(maxValue, ...priceBounds.current),
+            },
+          };
+        },
         upColor: up,
         downColor: down,
         wickUpColor: up,
@@ -75,6 +104,23 @@ export function Plot({
           priceLineVisible: false,
         }),
       );
+      chart.subscribeCrosshairMove((param) => {
+        const point = param.seriesData.get(candles);
+        if (!label.current) return;
+        label.current.textContent =
+          point && "open" in point
+            ? ["O", "H", "L", "C"]
+                .map(
+                  (key, i) =>
+                    key +
+                    " " +
+                    [point.open, point.high, point.low, point.close][i].toFixed(
+                      2,
+                    ),
+                )
+                .join("  ")
+            : "";
+      });
       plot.current = {
         chart,
         candles,
@@ -83,21 +129,24 @@ export function Plot({
         lines,
       };
     }
-    return () => chart.remove();
+    return () => {
+      plot.current.disposed = true;
+      chart.remove();
+    };
   }, [metric, s.session]);
   useEffect(() => {
     const p = plot.current;
     if (metric)
       p.line.setData(
         s.curve.map((b: any) => ({
-          time: typeof b.time === "number" ? b.time + 19800 : b.time,
+          time: chartTime(b.time),
           value: b[metric] / (metric === "equity" ? 100 : 1),
         })),
       );
     else {
       p.candles.setData(
         s.bars.map((b: any) => ({
-          time: typeof b.time === "number" ? b.time + 19800 : b.time,
+          time: chartTime(b.time),
           open: b.open / 100,
           high: b.high / 100,
           low: b.low / 100,
@@ -106,7 +155,7 @@ export function Plot({
       );
       p.volume.setData(
         s.bars.map((b: any) => ({
-          time: typeof b.time === "number" ? b.time + 19800 : b.time,
+          time: chartTime(b.time),
           value: b.volume,
           color: b.open <= b.close ? "#165148" : "#683648",
         })),
@@ -117,42 +166,100 @@ export function Plot({
             ? s.bars
                 .filter((b: any) => b[k] != null)
                 .map((b: any) => ({
-                  time: typeof b.time === "number" ? b.time + 19800 : b.time,
+                  time: chartTime(b.time),
                   value: b[k] / 100,
                 }))
             : [],
         ),
       );
+      const visible = new Set(s.bars.map((b) => chartTime(b.time)));
+      const levels = (s.levels || []).filter(
+        (l) =>
+          chartTime(l.time) === chartTime(s.bars.at(-1)?.time) &&
+          s.tick &&
+          l.price % s.tick === 0,
+      );
       p.markers.setMarkers(
-        s.fills.map((f: any) =>
-          f.side === "Buy"
-            ? {
-                time: f.time,
-                position: "belowBar",
-                shape: "arrowUp",
-                color: "#34d399",
-              }
-            : {
-                time: f.time,
-                position: "aboveBar",
-                shape: "arrowDown",
-                color: "#fb7185",
-              },
-        ),
+        s.fills
+          .filter((f) => visible.has(chartTime(f.time)))
+          .map((f) => ({
+            time: chartTime(f.time),
+            position: "atPriceMiddle",
+            price: f.price / 100,
+            shape: f.side === "Buy" ? "arrowUp" : "arrowDown",
+            color: f.side === "Buy" ? "#34d399" : "#fb7185",
+            text: "Sim " + f.side + " ₹" + (f.price / 100).toFixed(2),
+          })),
       );
       p.guides?.forEach((l: any) => p.candles.removePriceLine(l));
-      p.guides = s.qty
-        ? ["stop", "target"].map((k, i) =>
-            p.candles.createPriceLine({
-              price: s[k] / 100,
-              color: i ? "#34d399" : "#fb7185",
-              title: k,
-            }),
-          )
-        : [];
+      const marks = s.qty
+        ? [
+            { label: "Stop", price: s.stop },
+            { label: "Target", price: s.target },
+          ]
+        : levels;
+      priceBounds.current = marks.map((l) => l.price / 100);
+      p.candles.applyOptions({ priceLineVisible: true });
+      p.guides = marks.map(({ label, price }) =>
+        p.candles.createPriceLine({
+          price: price / 100,
+          color:
+            label === "Stop"
+              ? "#fb7185"
+              : label.startsWith("T")
+                ? "#34d399"
+                : label === "Support" || label === "Resistance"
+                  ? "#92a4bc"
+                  : "#eab866",
+          title: label,
+          lineWidth: 1,
+          lineStyle: 2,
+        }),
+      );
+      if (el.current) el.current.dataset.levels = String(marks.length);
     }
-    if (!p.ready || metric) p.chart.timeScale().fitContent();
+    if (!p.ready && s.bars?.length > 100 && !metric)
+      p.chart.timeScale().setVisibleLogicalRange({
+        from: s.bars.length - 100,
+        to: s.bars.length + 6,
+      });
+    else if (!p.ready || metric) p.chart.timeScale().fitContent();
     p.ready = true;
+    if (metric) return;
+    const root = el.current;
+    const report = () => {
+      if (!root || !p.candles || p.disposed) return;
+      const coords = priceBounds.current.map((price) =>
+        p.candles.priceToCoordinate(price),
+      );
+      root.dataset.inBounds = String(
+        coords.every((y) => y !== null && y >= 0 && y < root.clientHeight),
+      );
+      root.dataset.aligned = String(
+        coords.every(
+          (y, i) =>
+            y !== null &&
+            Math.abs(p.candles.coordinateToPrice(y) - priceBounds.current[i]) <
+              0.0001,
+        ),
+      );
+    };
+    const after = () => requestAnimationFrame(report);
+    const observer = new ResizeObserver(after);
+    observer.observe(root);
+    p.chart.timeScale().subscribeVisibleLogicalRangeChange(after);
+    const id = after();
+    return () => {
+      cancelAnimationFrame(id);
+      observer.disconnect();
+      if (!p.disposed && plot.current === p && root.isConnected)
+        p.chart.timeScale().unsubscribeVisibleLogicalRangeChange(after);
+    };
   }, [s, metric, overlay]);
-  return <div className={metric ? "mini" : "plot"} ref={el} />;
+  return (
+    <div className="chart-frame">
+      <div className={metric ? "mini" : "plot"} ref={el} />
+      {!metric && <output ref={label} aria-label="Crosshair OHLC" />}
+    </div>
+  );
 }

@@ -22,6 +22,8 @@ with sync_playwright() as pw:
     page.goto("http://127.0.0.1:3000")
     page.set_default_timeout(45000)
     expect(page.get_by_text("DATA UNAVAILABLE", exact=True)).to_be_visible()
+    expect(page.locator("h1")).to_have_text("Stocks")
+    click("Data center")
     page.get_by_placeholder("Company, symbol or index").fill("RELIANCE")
     click("Search instruments")
     page.get_by_role("row").filter(
@@ -34,6 +36,31 @@ with sync_playwright() as pw:
     page.wait_for_timeout(500)
     if os.getenv("SHOT"):
         page.screenshot(path="/tmp/ui.png")
+    expect(page.locator("h1")).to_have_text("Stocks")
+    expect(page.locator(".plot")).to_have_attribute("data-levels", "8")
+    expect(page.locator(".plot")).to_have_attribute("data-in-bounds","true")
+    page.locator(".plot").hover()
+    page.mouse.wheel(0, -200)
+    page.wait_for_timeout(150)
+    expect(page.locator(".plot")).to_have_attribute("data-aligned","true")
+    expect(page.locator("output")).not_to_be_empty()
+    click("Levels")
+    expect(page.locator(".plot")).to_have_attribute("data-levels", "0")
+    click("Levels")
+    click("Full screen chart")
+    page.wait_for_function("document.fullscreenElement !== null")
+    click("Full screen chart")
+    click("Trade levels")
+    expect(page.locator(".levels div")).to_have_count(8)
+    click("Outlook")
+    expect(page.get_by_text("Next session close", exact=False)).to_be_visible()
+    click("Validation")
+    click("Company & news")
+    click("Opportunities")
+    click("Watchlist")
+    expect(page.locator("tr").filter(has_text="RELIANCE")).to_be_visible()
+    click("Trades")
+    click("Replay")
     click("Step")
     expect(page.get_by_text("101 / 249", exact=False)).to_be_visible()
     click("Start")
@@ -51,6 +78,7 @@ with sync_playwright() as pw:
     expect(page.get_by_text("Walk-forward evaluation")).to_be_visible()
     expect(page.get_by_text("Strategy discovery")).to_be_visible()
     page.set_viewport_size({"width": 360, "height": 800})
+    assert page.locator("nav button").evaluate_all("buttons=>buttons.every(b=>b.scrollWidth<=b.clientWidth+2)")
     for tab in [
         "Research",
         "Portfolio",
@@ -61,7 +89,11 @@ with sync_playwright() as pw:
         "System",
         "Learn",
         "Strategy lab",
-        "Terminal",
+        "Replay",
+        "Stocks",
+        "Opportunities",
+        "Watchlist",
+        "Trades",
     ]:
         click(tab)
         expect(page.locator("h1")).to_have_text(tab)

@@ -1,0 +1,150 @@
+export type Bar = {
+  time: string | number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  fast?: number;
+  slow?: number;
+};
+export type Directory = {
+  key: string;
+  symbol: string;
+  name: string;
+  exchange: string;
+  kind: string;
+};
+export type Summary = Directory & {
+  dataset: string;
+  day: string;
+  source: string;
+  change: number;
+  group: string;
+  score: number | null;
+  last: Bar;
+  checks: Record<string, boolean>;
+  issues: string[];
+};
+export type Level = { price: number; label: string; time: string };
+export type Fill = {
+  side: "Buy" | "Sell";
+  instrument: string;
+  price: number;
+  time: string | number;
+  qty: number;
+  fee: number;
+};
+export type News = {
+  title: string;
+  url: string;
+  published: string;
+  retrieved: string;
+  impact: string;
+};
+export type Statement = {
+  source: string;
+  retrieved: string;
+  data: Record<string, string> | Record<string, string | number>[];
+};
+export type Stock = Summary & {
+  tick: number;
+  session: string;
+  version: string;
+  received: string;
+  created: string;
+  exchangeTime: string;
+  isin: string;
+  bars: Bar[];
+  previous: number;
+  technical: Record<string, number | string>;
+  plan?: {
+    levels: Level[];
+    quantity: number;
+    cost: number;
+    slippage: number;
+    risk: number;
+    rr: number;
+    capital: number;
+  };
+  forecast: {
+    horizon: string;
+    reason?: string;
+    coverage?: number;
+    baseline: number;
+    mae: number;
+    trainEnd: string;
+    n: number;
+    ranges: Record<string, [number, number]>;
+  };
+  validation?: Record<string, number>;
+  news: News[];
+  feeds: { source: string; at: number; status: string }[];
+  company: Record<string, Statement>;
+  evidence: {
+    momentumBP: number;
+    models: Record<string, number>;
+    relativeVolume: number;
+    regime: string;
+    volatilityBP: number;
+  };
+};
+export type Quote = Directory & {
+  ltp: number;
+  classification: string;
+  pct: number;
+  volume: number;
+  received: number;
+  ltt: number;
+  previous: number;
+  daily?: { open: number; high: number; low: number };
+};
+export type Decision = {
+  id: number;
+  key: string;
+  name: string;
+  timestamp: number;
+  action: string;
+  version: string;
+  price: number;
+  risk: string;
+  reason: string;
+  freshness: string;
+  rank: number;
+  score: number;
+  bars: number;
+  eligible: boolean;
+  fill?: Fill;
+  position: number;
+  trail: number;
+  stop: number;
+  target: number;
+  entry: number;
+  qty: number;
+  fees: number;
+  spreadBP: number;
+  evidence: Stock["evidence"];
+};
+export type Feed = {
+  version: string;
+  armed: boolean;
+  connection: string;
+  entryReady: boolean;
+  quotes: Quote[];
+  ranking: Decision[];
+  paper?: {
+    symbol: string;
+    qty: number;
+    entry: number;
+    cash: number;
+    fees: number;
+    realised: number;
+    unrealised: number;
+    fresh: boolean;
+    equity: number;
+    trailing: number;
+    target: number;
+    stop: number;
+    fills: Fill[];
+  };
+};
