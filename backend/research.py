@@ -1,3 +1,5 @@
+import re
+
 import httpx
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
@@ -53,6 +55,7 @@ class Insight(BaseModel):
 
 class Ollama:
     def __init__(self):
+        self.usage = {}
         self.client = httpx.Client(
             base_url="http://127.0.0.1:11434", trust_env=False, timeout=45
         )
@@ -77,9 +80,65 @@ class Ollama:
                 model=model,
                 stream=False,
                 format=Insight.model_json_schema(),
-                prompt="Describe technical evidence and one limitation. No advice or commands. "
+                prompt="Explain the supplied evidence qualitatively with one counterargument. No numbers, prices, forecasts, advice or commands. "
                 + str(metrics),
                 options=dict(temperature=0, num_predict=300),
             ),
         )
-        return Insight.model_validate_json(r.raise_for_status().json()["response"])
+        payload = r.raise_for_status().json()
+        output = Insight.model_validate_json(payload["response"])
+        if re.search(
+            r"\d|₹|%|\b(buy|sell|execute|order|guaranteed)\b",
+            output.observation + " " + output.limitation,
+            re.I,
+        ):
+            raise ValueError("Unsupported numerical or execution claim")
+        self.usage = dict(
+            tokens=payload.get("eval_count"),
+            promptTokens=payload.get("prompt_eval_count"),
+            generationNs=payload.get("eval_duration"),
+        )
+        return output
+
+    def audit(self, model, technical):
+        """Test structured evidence extraction against deterministic facts."""
+        if model not in self.models():
+            raise ValueError("Unavailable model")
+        fields = {k: technical[k] for k in ("Regime", "Momentum 10", "Rel. volume")}
+        if any(v is None for v in fields.values()):
+            raise ValueError("Missing evidence")
+        answer = (
+            self.client.post(
+                "/api/generate",
+                json=dict(
+                    model=model,
+                    stream=False,
+                    format=EvidenceCheck.model_json_schema(),
+                    prompt="Copy regime exactly. positive means momentum strictly above zero. elevated means relative volume strictly above one. "
+                    + str(fields),
+                    options=dict(temperature=0, num_predict=120),
+                ),
+            )
+            .raise_for_status()
+            .json()
+        )
+        result = EvidenceCheck.model_validate_json(answer["response"])
+        return dict(
+            matched=sum(
+                [
+                    result.regime == fields["Regime"],
+                    result.positive == (fields["Momentum 10"] > 0),
+                    result.elevated == (fields["Rel. volume"] > 1),
+                ]
+            ),
+            checked=3,
+            tokens=answer.get("eval_count"),
+            generationNs=answer.get("eval_duration"),
+        )
+
+
+class EvidenceCheck(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    regime: str = Field(max_length=24)
+    positive: bool
+    elevated: bool

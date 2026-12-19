@@ -97,3 +97,57 @@ def evaluate(bars):
             )
         )
     return result
+
+
+def calibration(bars):
+    """Regularised logistic direction benchmark, past-only fit every 20 sessions."""
+    x, y = samples(bars)
+    if len(y) < 200:
+        return None
+    start = 4 * len(y) // 5
+    predicteds = []
+    baselines = []
+    for i in range(start, len(y), 20):
+        train = x[:i]
+        sd = np.maximum(train.std(axis=0), 1e-8)
+
+        def transform(z):
+            return np.column_stack(
+                (np.ones(len(z)), np.clip((z - train.mean(axis=0)) / sd, -8, 8))
+            )
+
+        data = transform(train)
+        target = (y[:i] > 0).astype(float)
+        weights = np.zeros(data.shape[1])
+        penalty = np.diag([0.01] + [10.0] * (len(weights) - 1))
+
+        def sigmoid(z):
+            return 1 / (1 + np.exp(-np.clip(z, -30, 30)))
+
+        for _ in range(10):
+            prob = sigmoid(data @ weights)
+            grad = data.T @ (prob - target) + penalty @ weights
+            hess = (data.T * (prob * (1 - prob))) @ data + penalty
+            weights -= np.linalg.solve(hess, grad)
+        test = transform(x[i : min(i + 20, len(y))])
+        predicteds.extend(sigmoid(test @ weights))
+        baselines.extend([target.mean()] * len(test))
+    actual = (y[start:] > 0).astype(float)
+    p = np.array(predicteds)
+    bins = []
+    for lower in range(0, 100, 20):
+        mask = (p >= lower / 100) & (p < (lower + 20) / 100)
+        if mask.any():
+            bins.append(
+                dict(
+                    n=int(mask.sum()),
+                    estimate=float(p[mask].mean() * 100),
+                    observed=float(actual[mask].mean() * 100),
+                )
+            )
+    return dict(
+        n=len(actual),
+        brier=float(np.mean((p - actual) ** 2)),
+        baseline=float(np.mean((np.array(baselines) - actual) ** 2)),
+        bins=bins,
+    )

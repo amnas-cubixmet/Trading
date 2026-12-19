@@ -200,3 +200,20 @@ def test_intraday_causality_and_costs():
     assert trace[-1]["cash"] == trace[-1]["equity"]
     with pytest.raises(ValueError):
         replay(bars[:2] + bars[3:], 300)
+
+
+def test_stress_and_direction_validation():
+    from backend.engine import run
+    from backend.lab.models import calibration
+    from backend.lab.stress import scenarios
+
+    rows = features(sample(600), 8, 21)
+    c = calibration(rows)
+    assert c["n"] == sum(b["n"] for b in c["bins"])
+    assert 0 <= c["brier"] <= 1 and 0 <= c["baseline"] <= 1
+    assert calibration(rows[:150]) is None
+    s = run("X", Config().model_dump(), rows)
+    results = scenarios(s, rows, 10000)
+    assert len(results) >= 7
+    assert results[1]["median"] < results[0]["median"]
+    assert all(r["p05"] <= r["median"] <= r["p95"] for r in results)

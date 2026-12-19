@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 from websockets.sync.client import connect
 
-from . import review
+from . import company, review
 from . import store as st
 from .engine import Config, account, execute, signal, submit
 from .market import features
@@ -442,7 +442,15 @@ class Stream:
             return
         prev = self.quotes.get(key)
         if prev and q["ltt"] <= prev["ltt"]:
-            if q["ltt"] < prev["ltt"] or q["ltp"] != prev["ltp"]:
+            if (
+                q["ltt"] == prev["ltt"]
+                and q["ltp"] == prev["ltp"]
+                and q.get("volume") == prev.get("volume")
+            ):
+                # A depth-only update can invalidate a prior book, never trigger an order.
+                self.quotes[key] = q
+                return
+            if q["ltt"] <= prev["ltt"]:
                 self.windows.pop(key, None)
                 self.quotes.pop(key, None)
                 self.armed = False
@@ -451,7 +459,11 @@ class Stream:
         self.quotes[key] = q
         if item.get("kind") == "INDEX":
             return
-        if self.classification(item) != "LIVE" or not q.get("volume"):
+        if (
+            self.classification(item) != "LIVE"
+            or not q.get("volume")
+            or ("tick" in item and not item["tick"])
+        ):
             self.windows.pop(key, None)
             self.decision = "REJECT"
             return
@@ -613,7 +625,32 @@ class Stream:
         )
         self.events[key] = event
 
+    def collect_company(self, items, token, cancel):
+        while not cancel.is_set():
+            for item in items:
+                if cancel.is_set():
+                    return
+                if item["kind"] != "EQ" or not item.get("isin"):
+                    continue
+                try:
+                    states = company.retrieve(item, token, cancel)
+                    if "Provider HTTP 401" in states.values():
+                        with self.lock:
+                            if self.cancel is cancel:
+                                self.disconnect()
+                                self.info = "Authentication failed"
+                        return
+                    if any(
+                        v in states.values()
+                        for v in ("Provider HTTP 403", "Provider HTTP 429")
+                    ):
+                        return
+                except ValueError:
+                    continue
+            cancel.wait(21600)
+
     def loop(self, items, token, cancel):
+        started = False
         delay = 2
         while not cancel.is_set():
             try:
@@ -664,6 +701,13 @@ class Stream:
                             )
                         ).encode()
                     )
+                    if not started:
+                        threading.Thread(
+                            target=self.collect_company,
+                            args=(items, token, cancel),
+                            daemon=True,
+                        ).start()
+                        started = True
                     while not cancel.is_set():
                         packet = Packet.FromString(ws.recv(timeout=12))
                         with self.lock:
@@ -692,6 +736,7 @@ class Stream:
                     self.events = {}
                     self.quotes = {}
                     if str(e) in ("Provider HTTP 401", "Provider HTTP 403"):
+                        cancel.set()
                         self.info = "Authentication failed"
                         return
                     self.info = f"Feed unavailable · retry in {delay}s"

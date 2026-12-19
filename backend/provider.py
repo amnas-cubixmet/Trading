@@ -92,6 +92,7 @@ def master(exchange, day):
             )
         )
         and a["instrument_key"].startswith(a["segment"] + "|")
+        and (a["segment"].endswith("_INDEX") or (a.get("isin") or "").startswith("INE"))
     }
 
 

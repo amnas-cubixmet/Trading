@@ -307,8 +307,9 @@ export function Center({ s, act, go, pick, seek, feed }: any) {
         <h2>Live market · {feed?.connection || "Unavailable"}</h2>
         <p>
           Use a free read-only Upstox Analytics token on this computer only.
-          Held in process memory. Disconnect to end the subscription. Never
-          share the token.
+          Held in process memory. Connecting also requests instrument news and
+          company reports every six hours. Disconnect to end the subscription.
+          Never share the token.
         </p>
         <div className="row">
           <input

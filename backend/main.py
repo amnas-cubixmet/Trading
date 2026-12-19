@@ -20,6 +20,7 @@ from . import kite, provider, stocks
 from . import store as st
 from .engine import Config, report, run
 from .lab import jobs
+from .lab.stress import scenarios
 from .live import stream
 from .research import Ollama, compare
 from .technical import indicators
@@ -76,6 +77,7 @@ async def lifespan(app):
     research_thread.start()
     scanner = threading.Thread(target=stocks.background, args=(done,), daemon=True)
     scanner.start()
+    threading.Thread(target=jobs.local_panels, args=(done,), daemon=True).start()
     try:
         yield
     finally:
@@ -371,6 +373,7 @@ def test_strategy(x: Experiment):
             raise ValueError("Insufficient history")
         s = run(x.symbol, cfg, data)
         s.update(compare(x.symbol, cfg, data, x.runs))
+        s["stress"] = scenarios(s, data, x.runs)
         with st.transaction() as db:
             key = st.archive(db, "Backtest", s)
             st.save(db, st.read(db), "Backtest " + x.symbol)

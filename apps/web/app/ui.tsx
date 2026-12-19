@@ -220,6 +220,35 @@ export function Report({ s }: { s: any }) {
           ) : (
             <p>At least three completed trades required.</p>
           )}
+          {!!s.stress?.length && (
+            <details>
+              <summary>Execution stress · {m.runs} paths per scenario</summary>
+              <p>
+                Circular blocks of three actual closed trades preserve short
+                losing streaks. Each row changes one cost, participation or loss
+                assumption. The outage case charges only adverse movement to the
+                following opening price. These are hypothetical sensitivities.
+              </p>
+              <Table
+                head="Scenario|P&L p05|Median|P&L p95|Drawdown p95"
+                rows={s.stress.map(
+                  (x: {
+                    case: string;
+                    p05: number;
+                    median: number;
+                    p95: number;
+                    dd95: number;
+                  }) => [
+                    x.case,
+                    money(x.p05),
+                    money(x.median),
+                    money(x.p95),
+                    pct(x.dd95),
+                  ],
+                )}
+              />
+            </details>
+          )}
         </section>
       )}
       <Ledger s={s} />
