@@ -19,6 +19,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import kite, provider, stocks
 from . import store as st
 from .engine import Config, report, run
+from .intel import service
 from .lab import jobs
 from .lab.stress import scenarios
 from .live import stream
@@ -77,6 +78,7 @@ async def lifespan(app):
     research_thread.start()
     scanner = threading.Thread(target=stocks.background, args=(done,), daemon=True)
     scanner.start()
+    threading.Thread(target=service.scanner, args=(done,), daemon=True).start()
     threading.Thread(target=jobs.local_panels, args=(done,), daemon=True).start()
     try:
         yield
@@ -90,6 +92,7 @@ async def lifespan(app):
 
 app = FastAPI(title="Trading OS", version="1.1", lifespan=lifespan)
 app.include_router(jobs.router)
+app.include_router(service.router)
 app.include_router(stocks.router)
 app.post(prefix + "/kite/history", tags=["Market data"])(kite.history)
 

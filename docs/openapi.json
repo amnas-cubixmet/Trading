@@ -494,6 +494,67 @@
         "title": "Review",
         "type": "object"
       },
+      "Rule": {
+        "additionalProperties": false,
+        "properties": {
+          "formula": {
+            "maxLength": 480,
+            "minLength": 1,
+            "title": "Formula",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "pattern": "^[^=+@\\-\\x00-\\x1f][^\\x00-\\x1f]*$",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "formula",
+          "name"
+        ],
+        "title": "Rule",
+        "type": "object"
+      },
+      "Run": {
+        "additionalProperties": false,
+        "properties": {
+          "exchange": {
+            "default": "NSE",
+            "enum": [
+              "NSE",
+              "BSE"
+            ],
+            "title": "Exchange",
+            "type": "string"
+          },
+          "formula": {
+            "maxLength": 480,
+            "minLength": 1,
+            "title": "Formula",
+            "type": "string"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule"
+          }
+        },
+        "required": [
+          "formula"
+        ],
+        "title": "Run",
+        "type": "object"
+      },
       "Study": {
         "additionalProperties": false,
         "properties": {
@@ -916,6 +977,309 @@
           }
         },
         "summary": "Verify Csv"
+      }
+    },
+    "/api/v1/intelligence": {
+      "get": {
+        "operationId": "market_api_v1_intelligence_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "exchange",
+            "required": false,
+            "schema": {
+              "default": "NSE",
+              "enum": [
+                "NSE",
+                "BSE"
+              ],
+              "title": "Exchange",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "horizon",
+            "required": false,
+            "schema": {
+              "default": 21,
+              "title": "Horizon",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Market",
+        "tags": [
+          "Quantitative intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/benchmark": {
+      "post": {
+        "operationId": "refresh_index_api_v1_intelligence_benchmark_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "exchange",
+            "required": false,
+            "schema": {
+              "default": "NSE",
+              "enum": [
+                "NSE",
+                "BSE"
+              ],
+              "title": "Exchange",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Refresh Index",
+        "tags": [
+          "Quantitative intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/patterns": {
+      "get": {
+        "operationId": "formations_api_v1_intelligence_patterns_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "dataset",
+            "required": true,
+            "schema": {
+              "title": "Dataset",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Formations",
+        "tags": [
+          "Quantitative intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/scans": {
+      "get": {
+        "operationId": "registry_api_v1_intelligence_scans_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "exchange",
+            "required": false,
+            "schema": {
+              "default": "NSE",
+              "enum": [
+                "NSE",
+                "BSE"
+              ],
+              "title": "Exchange",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Registry",
+        "tags": [
+          "Quantitative intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/scans/run": {
+      "post": {
+        "operationId": "run_api_v1_intelligence_scans_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Run"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run",
+        "tags": [
+          "Quantitative intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/scans/save": {
+      "post": {
+        "operationId": "save_api_v1_intelligence_scans_save_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Rule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save",
+        "tags": [
+          "Quantitative intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/validation": {
+      "get": {
+        "operationId": "forward_api_v1_intelligence_validation_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "dataset",
+            "required": true,
+            "schema": {
+              "title": "Dataset",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Forward",
+        "tags": [
+          "Quantitative intelligence"
+        ]
       }
     },
     "/api/v1/kite/history": {

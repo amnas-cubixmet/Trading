@@ -39,7 +39,7 @@ def parse_report(data, part, stamp):
         "income_statement" if part == "income-statement" else "full_statement", []
     ):
         label = line.get("category") or line.get("particular", "")
-        if label not in ("revenue", "net_profit") and not re.search(
+        if label not in ("revenue", "net_profit", "operating_profit") and not re.search(
             r"\b(debt|borrowings)\b", label, re.I
         ):
             continue

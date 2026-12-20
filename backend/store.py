@@ -109,6 +109,11 @@ def boot():
         create table if not exists forecasts(digest text,version text,body text,primary key(digest,version));
         create table if not exists cycles(name text primary key,at real,detail text);
         create table if not exists daily(day text primary key,body text);
+        create table if not exists benchmarks(instrument text,received text,digest text,body text,primary key(instrument,received));
+        create table if not exists custom_scans(key text primary key,name text,formula text,created real);
+        create table if not exists scan_inputs(digest text primary key,body text);
+        create table if not exists scan_runs(id integer primary key,rule text,exchange text,at real,day text,formula text,matches integer,covered integer,manifest text);
+        create index if not exists run_rule on scan_runs(exchange,rule,id);
         pragma user_version=1;
         """)
     finally:

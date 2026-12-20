@@ -2,12 +2,16 @@ CREATE TABLE archive(id integer primary key,at real,kind text,body text);
 
 CREATE TABLE audit(at real,session text,event text,bar integer);
 
+CREATE TABLE benchmarks(instrument text,received text,digest text,body text,primary key(instrument,received));
+
 CREATE TABLE bulletin_issuers(bulletin integer primary key references bulletins(id),
             isin text not null, directory text not null, checked text not null);
 
 CREATE TABLE bulletins(id integer primary key,source text,url text,title text,summary text,published text,retrieved text,code text,ref text,updated text,fingerprint text,verdict text,reason text,unique(source,url,published,fingerprint,code,updated));
 
 CREATE TABLE company(instrument text,part text,retrieved text,body text,primary key(instrument,part,retrieved));
+
+CREATE TABLE custom_scans(key text primary key,name text,formula text,created real);
 
 CREATE TABLE cycles(name text primary key,at real,detail text);
 
@@ -33,6 +37,10 @@ CREATE TABLE notes(at real,session text,note text);
 CREATE TABLE preferences(id integer primary key,at integer,name text,value integer);
 
 CREATE TABLE reviews(id integer primary key,day text,body text);
+
+CREATE TABLE scan_inputs(digest text primary key,body text);
+
+CREATE TABLE scan_runs(id integer primary key,rule text,exchange text,at real,day text,formula text,matches integer,covered integer,manifest text);
 
 CREATE TABLE source_runs(id integer primary key,source text,at text,status text,
             received integer,confirmed integer,matched integer);
