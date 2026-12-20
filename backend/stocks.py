@@ -291,6 +291,8 @@ def cycle(name, interval, action):
 
 def background(done):
     """Warm immutable research caches. Never block quotes or the replay heartbeat."""
+    from .intel.service import INDEX, maintain_index
+
     while not done.wait(15):
         try:
             names = snapshots()
@@ -301,6 +303,24 @@ def background(done):
                 if done.is_set():
                     return
                 cycle("rss-" + source, 3600, lambda: len(provider.releases(source)))
+            # Extension preserves the old snapshot. The next pass sees the new name.
+            for exchange in INDEX:
+                latest = next(
+                    (
+                        d
+                        for _, _, k, d in names
+                        if k and k.startswith(exchange + "_EQ|")
+                    ),
+                    None,
+                )
+                if latest and str(now.date() - timedelta(days=10)) <= latest < str(
+                    now.date()
+                ):
+                    cycle(
+                        "check-calendar-" + exchange + "-" + latest,
+                        3600,
+                        lambda: maintain_index(exchange, latest),
+                    )
             seen = set()
             for name, digest, key, day in names:
                 if done.is_set():

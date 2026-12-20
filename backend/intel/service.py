@@ -27,6 +27,10 @@ def digest(raw):
 
 @router.post("/benchmark")
 def refresh_index(exchange: Literal["NSE", "BSE"] = "NSE"):
+    return download_index(exchange)
+
+
+def download_index(exchange, required_day=None):
     last = provider.now().date() - timedelta(days=1)
     key = INDEX[exchange]
     response = provider.monitor(key, last - timedelta(days=1095), last, "1D")
@@ -39,10 +43,30 @@ def refresh_index(exchange: Literal["NSE", "BSE"] = "NSE"):
         for b in bars
     ):
         raise ValueError("Unverified benchmark")
-    data = json.dumps(
-        {b["exchangeTime"][:10]: b["close"] for b in bars}, sort_keys=True
-    )
+    prices = {b["exchangeTime"][:10]: b["close"] for b in bars}
+    if (
+        len(prices) != len(bars)
+        or max(prices) > str(last)
+        or any(type(v) is not int or v <= 0 for v in prices.values())
+    ):
+        raise ValueError("Invalid benchmark sessions")
+    data = json.dumps(prices, sort_keys=True)
     with store.transaction() as db:
+        if required_day:
+            prior = latest_index(db, exchange)
+            start = min(prices)
+            overlap = {d for d in prior if d >= start}
+            first = min(prior, default="")
+            last_day = max(prior, default="")
+            if (
+                required_day not in prices
+                or len(overlap) < 21
+                or any(prices.get(d) != prior[d] for d in overlap)
+                or any(d not in prior for d in prices if first <= d <= last_day)
+            ):
+                raise ValueError(
+                    "Calendar changed or incomplete. Review the benchmark."
+                )
         db.execute(
             "insert or ignore into benchmarks values(?,?,?,?)",
             (key, bars[-1]["received"], digest(data), data),
@@ -54,6 +78,33 @@ def refresh_index(exchange: Literal["NSE", "BSE"] = "NSE"):
         classification="HISTORICAL",
         provider="Upstox",
     )
+
+
+def latest_index(db, exchange):
+    row = db.execute(
+        "select digest,body from benchmarks where instrument=? order by received desc limit 1",
+        (INDEX[exchange],),
+    ).fetchone()
+    if not row:
+        return {}
+    checksum, raw = row
+    if digest(raw) != checksum:
+        raise ValueError("Damaged benchmark snapshot")
+    return json.loads(raw)
+
+
+def maintain_index(exchange, day):
+    """Extend a previously selected benchmark only after an equity session advances."""
+    with closing(store.connect()) as db:
+        prices = latest_index(db, exchange)
+    if not prices:
+        return "No benchmark selected"
+    if day <= max(prices):
+        return "Already covered" if day in prices else "Missing session"
+    stocks.cycle(
+        "calendar-" + exchange, 21600, lambda: download_index(exchange, day)["sessions"]
+    )
+    return "Check calendar-" + exchange
 
 
 def index_data(db, exchange, day):

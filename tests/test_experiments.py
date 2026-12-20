@@ -175,3 +175,49 @@ def test_bounded_review_facts(isolated, monkeypatch):
         service.explain(
             service.Explain(dataset="T", models=["first"], role="Trade now")
         )
+
+
+def test_automatic_calendar_requires_prior_selection_and_stable_overlap(
+    isolated, monkeypatch
+):
+    index = [dict(b, instrument=service.INDEX["NSE"]) for b in rows()]
+    latest = index[-1]["time"]
+    monitor = Mock(return_value=dict(bars=index[:-1]))
+    monkeypatch.setattr(provider, "monitor", monitor)
+    service.maintain_index("NSE", latest)
+    monitor.assert_not_called()
+    service.refresh_index()
+    service.maintain_index("NSE", index[-2]["time"])
+    assert monitor.call_count == 1
+    index[-1]["received"] = "2025-01-02T00:00:00+05:30"
+    monitor.return_value = dict(bars=index)
+    service.maintain_index("NSE", latest)
+    service.maintain_index("NSE", latest)
+    assert monitor.call_count == 2
+    with store.transaction() as db:
+        assert service.latest_index(db, "NSE")[latest] == index[-1]["close"]
+        assert db.execute("select count(*) from benchmarks").fetchone() == (2,)
+
+
+def test_unattended_calendar_rejects_revisions_and_throttles_retry(
+    isolated, monkeypatch
+):
+    index = [dict(b, instrument=service.INDEX["NSE"]) for b in rows()]
+    latest = index[-1]["time"]
+    monitor = Mock(return_value=dict(bars=index[:-1]))
+    monkeypatch.setattr(provider, "monitor", monitor)
+    service.refresh_index()
+    index[-5]["close"] += 1
+    monitor.return_value = dict(bars=index)
+    service.maintain_index("NSE", latest)
+    service.maintain_index("NSE", latest)
+    assert monitor.call_count == 2
+    with store.transaction() as db:
+        assert latest not in service.latest_index(db, "NSE")
+        assert db.execute("select count(*) from benchmarks").fetchone() == (1,)
+        assert (
+            "Calendar changed"
+            in db.execute("select * from cycles where name='calendar-NSE'").fetchone()[
+                -1
+            ]
+        )
