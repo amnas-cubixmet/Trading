@@ -109,3 +109,71 @@ def test_entry_limit():
         )
         == "ENTRY_LIMIT"
     )
+
+
+def test_friction_budget_and_independent_size_veto():
+    from backend.engine import Config, account
+
+    s = account("X", Config().model_dump())
+    price = 12500
+    qty = risk.cash_size(s, price, 5, "NSE")
+    plan = risk.cash_plan(s, price, qty, 5, "NSE")
+    assert 0 < qty < risk.size(s, price)
+    assert 0 < plan["plannedLoss"] <= 2500
+    assert plan["initialStop"] % 5 == 0 and plan["initialTarget"] % 5 == 0
+    assert plan["plannedLoss"] > (price - plan["initialStop"]) * qty + plan["fees"]
+    b = dict(
+        open=price,
+        time="2026-12-18T11:00:00+05:30",
+        minute=120,
+        volume=1000,
+        tick=5,
+        exchange="NSE",
+        classification="LIVE",
+    )
+    prev = dict(b, minute=60, high=price, low=price, close=price)
+    assert risk.check(s, b, prev, price, qty + 1) == "COST_ADJUSTED_RISK"
+    assert risk.check(s, b, prev, price, qty) == "APPROVED"
+    assert risk.cash_size(s, price, 5, "OTHER") == 0
+
+
+def test_match_exact_entry_minute_only():
+    from backend.review import residuals
+
+    forecast = dict(close=10000, bar=60, models={"A": 80})
+    bar = dict(
+        close=10100,
+        minute=120,
+        provider="Upstox",
+        instrument="X",
+        classification="LIVE",
+        received=179,
+    )
+    assert residuals("X", forecast, [bar])["errorBP"]["A"] == pytest.approx(20)
+    for change in [
+        dict(minute=180),
+        dict(instrument="Y"),
+        dict(partial=True),
+        dict(classification="HISTORICAL"),
+    ]:
+        assert residuals("X", forecast, [dict(bar, **change)]) is None
+
+
+def test_reject_depth_or_daily_conflict():
+    from backend.live import decode
+    from backend.quote_pb2 import Packet
+
+    p = Packet(type=1, ts=100000)
+    feed = p.feeds["NSE_EQ|A"]
+    node = feed.full.equity
+    node.price.ltp = node.price.cp = 100
+    node.price.ltt = p.ts
+    a = dict(kind="EQ", key="NSE_EQ|A")
+    node.book.levels.add(bid=99.98, bidQty=4, ask=100.01, askQty=5)
+    node.book.levels.add(bid=99.99, bidQty=2, ask=100.02, askQty=5)
+    with pytest.raises(ValueError, match="ladder"):
+        decode(feed, a, p, 100)
+    node.book.levels[1].bid = 99.97
+    node.ohlc.bars.add(interval="1d", open=98, high=99, low=96, close=98)
+    with pytest.raises(ValueError, match="outside"):
+        decode(feed, a, p, 100)

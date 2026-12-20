@@ -249,6 +249,7 @@ def test_live_stream_to_ledger(lab, monkeypatch):
     start = int(datetime(2026, 12, 18, 10, 0, tzinfo=IST).timestamp())
 
     def push(i):
+        stream.clock = lambda: start + i
         price = 100 + i // 60 * 0.05
         stream.update(
             dict(

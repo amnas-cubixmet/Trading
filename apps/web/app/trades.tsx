@@ -14,6 +14,9 @@ type Timeline = {
     exit: number;
     reason: string;
     proposal: string;
+    feeStressNet?: number;
+    lossAfterFees?: boolean;
+    diagnostic?: { actualBP: number; errorBP: Record<string, number> };
     fills: Fill[];
   }[];
   daily: {
@@ -159,6 +162,12 @@ export function Trades({ feed, go }: { feed: Feed; go: (i: number) => void }) {
                     plannedEntry: money(selected.entry),
                     proposedShares: selected.qty,
                     entryFees: money(selected.fees),
+                    policy: selected.policy,
+                    expiresIST: selected.expires ? at(selected.expires) : "—",
+                    plannedLoss: money(selected.plannedLoss),
+                    netReward: money(selected.netReward),
+                    rewardRisk: selected.rewardRisk,
+                    estimatedStopExitFees: money(selected.stopExitFees),
                     held: selected.position,
                     trailing: money(selected.trail),
                     stop: money(selected.stop),
@@ -184,6 +193,35 @@ export function Trades({ feed, go }: { feed: Feed; go: (i: number) => void }) {
               {r.opened} → {r.closed} · gross {money(r.gross)} · fees{" "}
               {money(r.fees)} · {r.proposal}
             </p>
+            {r.feeStressNet != null && (
+              <p>
+                Net with doubled fees {money(r.feeStressNet)}.{" "}
+                {r.lossAfterFees
+                  ? "Costs turned the gross result into a loss."
+                  : ""}
+              </p>
+            )}
+            {r.diagnostic ? (
+              <details>
+                <summary>
+                  Entry minute diagnostic · {r.diagnostic.actualBP.toFixed(2)}{" "}
+                  bp observed
+                </summary>
+                <p>
+                  The decision can follow the first trade of the minute. This
+                  comparison cannot establish prospective accuracy.
+                </p>
+                <Table
+                  head="Model|Absolute error (bp)"
+                  rows={Object.entries(r.diagnostic.errorBP).map(([m, e]) => [
+                    m,
+                    e.toFixed(3),
+                  ])}
+                />
+              </details>
+            ) : (
+              <p>Entry minute comparison · DATA UNAVAILABLE</p>
+            )}
             <Table
               head="Time IST|Side|Shares|Price|Costs"
               rows={r.fills.map((f) => [

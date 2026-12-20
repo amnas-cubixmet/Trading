@@ -123,6 +123,7 @@ def test_ranked_entry_partial_gap_exit_and_restart(isolated):
     start = int(datetime(2026, 12, 18, 10, tzinfo=provider.IST).timestamp())
 
     def emit(key, i, price=None, bids=100):
+        engine.clock = lambda: start + i
         px = price or 100 + (i // 60) * (0.05 if key == "X" else 0.10)
         engine.update(
             dict(

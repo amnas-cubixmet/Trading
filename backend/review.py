@@ -6,7 +6,28 @@ from datetime import datetime
 from .provider import IST
 
 
-def close_trade(db, s, q, reason):
+def residuals(key, forecast, bars):
+    if not forecast or not forecast.get("models") or not forecast.get("close"):
+        return None
+    for b in bars:
+        if (
+            b["minute"] == forecast["bar"] + 60
+            and b.get("instrument") == key
+            and b.get("classification") == "LIVE"
+            and not b.get("partial")
+            and b.get("provider") == "Upstox"
+        ):
+            actual = (b["close"] / forecast["close"] - 1) * 10000
+            return dict(
+                minute=b["minute"],
+                actualBP=actual,
+                received=b["received"],
+                errorBP={k: abs(v - actual) for k, v in forecast["models"].items()},
+            )
+    return None
+
+
+def close_trade(db, s, q, reason, bars=()):
     fills = s["fills"]
     start = max(i for i, f in enumerate(fills) if f["side"] == "Buy")
     trade = fills[start:]
@@ -26,6 +47,9 @@ def close_trade(db, s, q, reason):
         fills=trade,
         version=s["version"],
         forecast=s.get("entryForecast", {}),
+        diagnostic=residuals(s["symbol"], s.get("entryForecast"), bars),
+        feeStressNet=net - fees,
+        lossAfterFees=bool(net < 0 <= net + fees),
         proposal="Review losses against doubled friction and slower trend windows"
         if net < 0
         else "Retest trend stability on the next chronological window",

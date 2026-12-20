@@ -197,6 +197,15 @@ export type Decision = {
   target: number;
   initialStop: number;
   initialTarget: number;
+  expires?: number;
+  policy?: string;
+  plannedLoss?: number;
+  netReward?: number;
+  rewardRisk?: number;
+  maxHoldingMinutes?: number;
+  trailingBP?: number;
+  zone?: number[];
+  stopExitFees?: number;
   risks: string;
   invalidation: string;
   financialEvidence?: { reason: string; references: News[] };

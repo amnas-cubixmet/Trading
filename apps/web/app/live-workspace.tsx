@@ -277,6 +277,17 @@ export function LiveWorkspace({
                 stop {money(row.initialStop)} · target{" "}
                 {money(row.initialTarget)} · estimated entry fees{" "}
                 {money(row.fees)}. {row.risks}.
+                {row.zone && (
+                  <>
+                    {" "}
+                    Ask to simulated fill {money(row.zone[0])} –{" "}
+                    {money(row.zone[1])} · estimated stop loss including costs{" "}
+                    {money(row.plannedLoss)} · net reward / risk{" "}
+                    {row.rewardRisk} · expires by {at(row.expires)} IST ·{" "}
+                    {row.maxHoldingMinutes} min maximum hold · {row.trailingBP}{" "}
+                    bp trail.
+                  </>
+                )}
               </p>
             )}
           </section>

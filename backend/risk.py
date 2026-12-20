@@ -56,6 +56,19 @@ def check(s, bar, prev, price, qty):
         return "LIQUIDITY"
     if qty <= 0 or qty > size(s, price):
         return "SIZE"
+    if bar.get("classification") == "LIVE":
+        tick = bar.get("tick")
+        venue = bar.get("exchange")
+        if not tick or qty > cash_size(s, price, tick, venue):
+            return "COST_ADJUSTED_RISK"
+        plan = cash_plan(s, price, qty, tick, venue)
+        if plan["netReward"] <= 0:
+            return "COSTS"
+        opening = s.get("opening", s["equity"])
+        if (max(0, opening - s["equity"]) + plan["plannedLoss"]) * 10000 >= opening * c[
+            "daily_bp"
+        ]:
+            return "DAILY_LIMIT"
     amount = qty * price
     if amount + fee(amount, c) > s["cash"]:
         return "CASH"
@@ -126,3 +139,59 @@ def reconcile_live(s):
             raise ValueError("Invalid long ledger")
     if (qty, cash, fees) != (s["qty"], s["cash"], s["fees"]):
         raise ValueError("Live ledger mismatch")
+
+
+POLICY = "cash-guard.2"
+
+
+def cash_plan(s, price, qty, tick, venue):
+    """Estimate the round trip at the adverse tick, with no assumption of a guaranteed stop."""
+    cfg = s["config"]
+    stop = price * (10000 - cfg["stop_bp"]) // 10000 // tick * tick
+    target = (
+        ((price * (10000 + cfg["target_bp"]) + 9999) // 10000 + tick - 1) // tick * tick
+    )
+
+    def sell(p):
+        slip = (p * cfg["slip_bp"] + 9999) // 10000
+        return max(tick, (p - slip) // tick * tick)
+
+    def charges(p, buy):
+        return sum(intraday_charges(p * qty, buy, venue).values())
+
+    cost = charges(price, True)
+    stopped = sell(stop)
+    exit_cost = charges(stopped, False)
+    loss = (price - stopped) * qty + cost + exit_cost
+    reward = (sell(target) - price) * qty - cost - charges(sell(target), False)
+    return dict(
+        policy=POLICY,
+        entry=price,
+        initialStop=stop,
+        initialTarget=target,
+        fees=cost,
+        stopExitFees=exit_cost,
+        plannedLoss=loss,
+        netReward=reward,
+        grossTarget=(target - price) * qty,
+        rewardRisk=round(reward / loss, 3) if loss else None,
+    )
+
+
+def cash_size(s, price, tick, venue):
+    """Largest whole-share long within capital and simulated stop budget."""
+    if venue not in ("NSE", "BSE") or price <= tick or price % tick or s["qty"]:
+        return 0
+    lo, hi = 0, size(s, price)
+    while lo < hi:
+        q = (lo + hi + 1) // 2
+        plan = cash_plan(s, price, q, tick, venue)
+        if (
+            plan["initialStop"] > 0
+            and q * price + plan["fees"] <= s["cash"]
+            and plan["plannedLoss"] * 10000 <= s["equity"] * s["config"]["risk_bp"]
+        ):
+            lo = q
+        else:
+            hi = q - 1
+    return lo

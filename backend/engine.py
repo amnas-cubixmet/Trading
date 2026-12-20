@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .risk import check, fee, intraday_charges, size
+from .risk import cash_plan, cash_size, check, fee, intraday_charges, size
 
 REPLAY_VERSION = "previous-volume.1"
 
@@ -119,6 +119,8 @@ def execute(s, b, prev, base):
     if price <= 0:
         return finish(s, "Rejected", "INVALID PRICE")
     requested = size(s, price) if buy else s["qty"]
+    if buy and b.get("classification") == "LIVE":
+        requested = cash_size(s, price, tick, b["exchange"])
     if not buy and b.get("classification") == "LIVE":
         qty = min(requested, b["depth"])
     else:
@@ -133,6 +135,10 @@ def execute(s, b, prev, base):
         return finish(
             s, "Rejected", reason if qty else ("SIZE" if not requested else "LIQUIDITY")
         )
+    if buy and b.get("classification") == "LIVE":
+        order["plan"] = cash_plan(s, price, qty, tick, b["exchange"])
+        if order["plan"]["netReward"] <= 0:
+            return finish(s, "Rejected", "COSTS")
     order["history"].append("Risk Approved")
     amount = price * qty
     charges = (

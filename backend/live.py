@@ -102,6 +102,14 @@ def decode(feed, item, packet, ts):
         <= 1000000
     ):
         raise ValueError("Inconsistent daily OHLC")
+    if daily and not daily["low"] <= p.ltp <= daily["high"]:
+        raise ValueError("Trade outside daily range")
+    for side in ("bid", "ask"):
+        depth = [r[side] for r in levels if r[side] > 0]
+        if depth != sorted(depth, reverse=side == "bid") or any(
+            bool(d[side]) != bool(d[side + "Qty"]) for d in levels
+        ):
+            raise ValueError("Invalid depth ladder")
     if any(
         d["bidQty"] < 0
         or d["askQty"] < 0
@@ -283,6 +291,7 @@ class Stream:
         self.events = {}
         self.decision = "NO VALID SIGNAL"
         self.healthy = lambda: False
+        self.clock = time.time
         self.reset_metrics()
 
     def reset_metrics(self):
@@ -706,6 +715,10 @@ class Stream:
                 return
             before = len(s["orders"])
             fills = len(s["fills"])
+            if not held and self.clock() >= row["expires"]:
+                row.update(action="REJECT", risk="BLOCKED", reason="SIGNAL EXPIRED")
+                self.record(db, s, row, minute)
+                return
             result = transact(s, q, bars)
             order_id = None
             if len(s["orders"]) > before:
@@ -739,7 +752,7 @@ class Stream:
                         s["entryForecast"] = row["evidence"]
                         s["entryReferences"] = row["financialEvidence"]["references"]
                     elif not s["qty"]:
-                        review.close_trade(db, s, q, o["trigger"])
+                        review.close_trade(db, s, q, o["trigger"], bars)
                 else:
                     row.update(action="REJECT", reason=o["reason"], risk="BLOCKED")
             elif result == "HOLD":

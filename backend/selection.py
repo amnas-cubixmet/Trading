@@ -8,7 +8,7 @@ import numpy as np
 from .engine import Config
 from .lab.models import REGISTRY, predict, samples
 from .provider import IST
-from .risk import check, intraday_charges, size
+from .risk import cash_plan, cash_size, check
 from .technical import indicators
 
 VERSION = "trend-8-21.v2"
@@ -148,22 +148,20 @@ def rank(item, q, bars, evidence, status, s):
     price = base + (base * c["slip_bp"] + 9999) // 10000
     tick = q.get("tick") or 1
     price = (price + tick - 1) // tick * tick
-    requested = size(s, price)
+    requested = cash_size(s, price, tick, q["exchange"])
     qty = min(requested, d["askQty"], evidence["volume"] // 100)
-    amount = qty * price
-    fee = sum(intraday_charges(amount, True, q["exchange"]).values())
+    plan = cash_plan(s, price, qty, tick, q["exchange"])
     result.update(
-        entry=price,
-        initialStop=price * (10000 - c["stop_bp"]) // 10000 // tick * tick,
-        initialTarget=((price * (10000 + c["target_bp"]) + 9999) // 10000 + tick - 1)
-        // tick
-        * tick,
+        **plan,
+        qty=qty,
+        zone=[base, price],
+        expires=min(
+            q["ltt"] + min(3, item.get("freshnessMs", 3000) / 1000), minute + 60
+        ),
+        maxHoldingMinutes=MAX_AGE // 60,
+        trailingBP=TRAIL_BP,
         invalidation="Stop, trailing drawdown, trend reversal, liquidity loss, time or risk limit",
         risks="Adverse gap, slippage, liquidity and quote loss",
-        qty=qty,
-        fees=fee,
-        plannedLoss=amount * c["stop_bp"] // 10000 + fee,
-        grossTarget=amount * c["target_bp"] // 10000,
     )
     bar = dict(
         time=clock.isoformat(),
@@ -171,10 +169,14 @@ def rank(item, q, bars, evidence, status, s):
         open=round(q["ltp"] * 100),
         volume=evidence["volume"],
         classification="LIVE",
+        tick=tick,
+        exchange=q["exchange"],
     )
     verdict = check(s, bar, bars[-1], price, requested)
     if verdict != "APPROVED" or qty < 1:
         return block(verdict if verdict != "APPROVED" else "SIZE")
+    if plan["netReward"] <= 0:
+        return block("COSTS")
     return dict(
         result, risk="PRECHECK PASSED", reason="AWAITING FRESH QUOTE", eligible=True
     )
