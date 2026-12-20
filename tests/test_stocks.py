@@ -1,5 +1,6 @@
 """Generated bars here never cross the test's temporary database boundary."""
 
+import json
 import math
 from datetime import date, datetime, timedelta
 
@@ -156,11 +157,31 @@ def test_ranked_entry_partial_gap_exit_and_restart(isolated):
     assert s["symbol"] == "Y" and s["qty"] > 1
     states["X"] = "STALE"
     emit("Y", 2164, 90, bids=1)
-    assert engine.snapshot()["paper"]["qty"] == s["qty"] - 1
+    reduced = engine.snapshot()["paper"]
+    assert reduced["qty"] == s["qty"] - 1
+    for field in ("cost", "pnl", "entry", "turnover"):
+        with pytest.raises(ValueError, match="ledger mismatch"):
+            live.reconcile_live({**reduced, field: reduced[field] + 1})
+    with pytest.raises(ValueError, match="ledger mismatch"):
+        live.reconcile_live({**reduced, "symbol": "X"})
+    with pytest.raises(ValueError, match="unlinked execution"):
+        live.reconcile_live({**reduced, "fills": reduced["fills"][:-1]})
     emit("Y", 2165, 91)
     new = engine.snapshot()["paper"]
     assert not new["qty"] and new["fills"][-1]["price"] < s["stop"]
     store.boot()
+    live.reconcile_live(new)
+    with pytest.raises(ValueError, match="ledger mismatch"):
+        live.reconcile_live({**new, "trades": [new["trades"][0] + 1]})
+    for field, value in [
+        ("instrument", "X"),
+        ("time", new["fills"][0]["time"]),
+        ("fee", 0),
+    ]:
+        edited = [{**f} for f in new["fills"]]
+        edited[-1][field] = value
+        with pytest.raises(ValueError):
+            live.reconcile_live({**new, "fills": edited})
     timeline = stocks.timeline(999)
     assert timeline["daily"][0]["net"] == new["cash"] - 1000000
     assert timeline["reviews"][0]["gross"] - new["fees"] == sum(new["trades"])
@@ -172,6 +193,19 @@ def test_ranked_entry_partial_gap_exit_and_restart(isolated):
         assert db.execute(
             "select count(*) from studies where origin='post-trade'"
         ).fetchone() == (1,)
+
+    restarted = live.Stream()
+    restarted.items = engine.items
+    restarted.healthy = lambda: True
+    with store.transaction() as db:
+        ledger = json.loads(
+            db.execute("select body from live where id=1").fetchone()[0]
+        )
+        ledger["orders"][0]["instrument"] = "X"
+        db.execute("update live set body=? where id=1", (json.dumps(ledger),))
+    with pytest.raises(ValueError, match="Invalid position transition"):
+        restarted.arm(10000)
+    assert not restarted.armed
 
 
 def test_intraday_causality_and_costs():

@@ -110,34 +110,89 @@ def budget(s, price, quantity, open_price):
 
 def reconcile_live(s):
     """Rebuild long position and cash independently from committed executions."""
-    qty = fees = 0
+    qty = fees = basis = realised = turnover = last_id = 0
+    trades = []
+    filled = [
+        o["id"]
+        for o in s["orders"]
+        if o["status"] == "Filled" or "Partially Filled" in o["history"]
+    ]
+    if filled != [f["id"] for f in s["fills"]]:
+        raise ValueError("Missing or unlinked execution")
     cash = s["config"]["capital"] * 100
-    seen = set()
+    held = entry = previous = None
     for f in s["fills"]:
         if (
-            f["id"] in seen
-            or f["id"] < 1
-            or f["id"] > len(s["orders"])
+            any(type(f[k]) is not int for k in ("id", "price", "qty", "fee"))
+            or not last_id < f["id"] <= len(s["orders"])
             or f["side"] not in ("Buy", "Sell")
             or min(f["qty"], f["price"]) <= 0
             or f["fee"] < 0
         ):
             raise ValueError("Invalid execution record")
-        order = s["orders"][f["id"] - 1]
+        last_id = f["id"]
+        order = s["orders"][last_id - 1]
+        buy = f["side"] == "Buy"
+        when = datetime.fromisoformat(f["time"])
         if (
-            order["id"] != f["id"]
+            when.tzinfo is None
+            or (previous is not None and when <= previous)
+            or order["time"] != f["time"]
+        ):
+            raise ValueError("Invalid execution time")
+        previous = when
+        if (
+            order["id"] != last_id
             or order["side"] != f["side"]
             or "Risk Approved" not in order["history"]
+            or order.get("risk") != ("APPROVED" if buy else "REDUCE_ONLY")
+            or order.get("requested", 0) < f["qty"]
+            or order["status"]
+            != ("Filled" if f["qty"] == order["requested"] else "Cancelled")
         ):
             raise ValueError("Missing risk decision")
-        seen.add(f["id"])
-        delta = f["qty"] if f["side"] == "Buy" else -f["qty"]
-        qty += delta
-        cash -= delta * f["price"] + f["fee"]
+        # Legacy single-instrument fills predate per-order identifiers.
+        instrument = f.get("instrument", s["symbol"] if not f.get("version") else None)
+        if (
+            not instrument
+            or instrument
+            != order.get("instrument", s["symbol"] if not f.get("version") else None)
+            or order.get("version") != f.get("version")
+            or (buy and qty)
+            or (not buy and (held != instrument or f["qty"] > qty))
+        ):
+            raise ValueError("Invalid position transition")
+        if f.get("version") and "charges" not in f:
+            raise ValueError("Missing fee breakdown")
+        if "charges" in f and (
+            any(type(v) is not int or v < 0 for v in f["charges"].values())
+            or sum(f["charges"].values()) != f["fee"]
+        ):
+            raise ValueError("Invalid fee breakdown")
+        amount = f["price"] * f["qty"]
+        turnover += amount
         fees += f["fee"]
-        if qty < 0 or cash < 0:
+        if buy:
+            held, entry, qty = instrument, f["price"], f["qty"]
+            basis = amount + f["fee"]
+            cash -= basis
+        else:
+            portion = basis * f["qty"] // qty
+            basis -= portion
+            qty -= f["qty"]
+            cash += amount - f["fee"]
+            realised += amount - f["fee"] - portion
+            if not qty:
+                trades.append(realised)
+                realised = 0
+                held = entry = None
+        if cash < 0:
             raise ValueError("Invalid long ledger")
-    if (qty, cash, fees) != (s["qty"], s["cash"], s["fees"]):
+    if (
+        (qty, cash, fees, turnover) != (s["qty"], s["cash"], s["fees"], s["turnover"])
+        or (basis, realised, trades) != (s["cost"], s["pnl"], s["trades"])
+        or (qty and (held, entry) != (s["symbol"], s["entry"]))
+    ):
         raise ValueError("Live ledger mismatch")
 
 
