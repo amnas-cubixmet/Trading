@@ -47,3 +47,17 @@ Checked on 19 December 2026 against disposable data directories. All vendor data
 | Isolated tests only | Real-time multi-symbol ranking, duplicate prevention, bid-limited gap exits, rollback, clock drift, credential expiry, local-model schema and output rejection, retrieval cutoffs, recycled articles, prompt injection and contradictory statements. No authenticated live WebSocket, actual local inference, broker order or subscription was used. |
 
 The live decoder's field numbers and NORMAL_OPEN value were checked against the official V3 protobuf. Transport conformance is not evidence of actual account access, latency or trading performance. Complete an open-session observation with a locally entered token before relying on the live module.
+
+## 20 December 2026 follow-up
+
+The review branch started with 59 passing Python tests. Disposable local runs after these changes passed 75 Python tests and three Node tests. Ruff, TypeScript, the Next.js production build and npm audit passed. The two Python dependency deprecation warnings remain. No private data or screenshots are in this repository.
+
+| Check | Observed result |
+| --- | --- |
+| Historical terminal | Chromium retrieved real NSE RELIANCE daily history for 2025 and five-minute bars. Verified chart coordinates, live-only empty state, loss of browser connectivity, return to dated history, replay, emergency stop, recovery, research workflow and 360 px navigation. |
+| Public releases | One same-day BSE publication was accepted using the adapter’s IST clock assumption. Its code matched an ISIN in the BSE directory and the corresponding NSE equity. Chromium opened that BSE issuer’s historical chart and verified the original source link in Company & news. The mobile page had no document overflow at 360 px. |
+| Missing evidence | The 10 RBI and 30 SEBI records retrieved lacked the required timezone or time precision. They were excluded from Today. NSE RSS returned HTTP 503. PIB returned no usable records. These observations apply to the requests made during this check. |
+| Stream | The read-only observation script reported **NOT VERIFIED · DISCONNECTED** against an actual local backend without an account session. No live account entitlement, socket stability, authenticated company reports, actual Ollama inference or forward trading performance was established. |
+| Isolated checks | Multi-instrument frame validation, stale and duplicate clocks, warm-up reset, transport cleanup, publication date rollover, issuer ambiguity, reporting conflicts, source failure and display expiry were exercised with fixtures confined to tests. |
+
+Run `node --test tests/freshness.test.mjs` with Node 24. For live public-source browser checks use `CHECK_RELEASES=1` when running tests/browser.py against empty disposable services. Add `CHECK_ISSUER=1` on a separate fresh run to test the publication-to-stock path instead of the replay suite. The latter requires a current BSE announcement with directory coverage and sufficient issuer history. Source outages or an empty feed can prevent that check. No mock prices or news are substituted.

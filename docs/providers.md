@@ -19,3 +19,11 @@ Official sources used for releases are [RBI](https://www.rbi.org.in/pressrelease
 Upstox documents a [free Analytics Token](https://upstox.com/developer/api-documentation/analytics-token/) for read-only access with a defined scope. Verify specific permissions with your account. The terminal only uses GET requests to provider HTTP resources. A successful directory or history response does not demonstrate socket entitlement. The private [instrument news API](https://upstox.com/developer/api-documentation/get-news/) is queried by instrument key. The [fundamentals endpoints](https://upstox.com/developer/api-documentation/announcements/company-fundamentals-api/) use a matching ISIN. They return provider summaries with source endpoints, which may lack original issuer filings and original report publication times. Keep retrieval time distinct from the period reported.
 
 The [PIB RSS directory](https://www.pib.gov.in/ViewRss.aspx?lang=1&reg=1) lists the government press release feed. The adapter pins the official HTTPS destination observed after redirects. It never follows an arbitrary redirect. The checked feed had no usable items. Only the registry in backend/sources.py defines allowed publishers. Source settings in Data center switch collection on or off without allowing a user-controlled URL. No scraping, public API proxies, paid news or syndication licence is assumed.
+
+
+## Verification references for the terminal
+
+- The [Upstox V3 feed specification](https://upstox.com/developer/api-documentation/v3/get-market-data-feed/) separates the initial snapshot, streaming updates, last trade time and provider tick time.
+- The [instrument directory](https://upstox.com/developer/api-documentation/instruments/) defines exchange tokens, ISINs and instrument keys. The application checks the current BSE directory before making a cross-listing association.
+- The [income statement](https://upstox.com/developer/api-documentation/get-income-statement/) and [balance sheet](https://upstox.com/developer/api-documentation/get-balance-sheet/) schemas supply the reporting period and unit. Authenticated responses have yet to be validated here.
+- The [PIB release channel](https://www.pib.gov.in/RssMain.aspx?ModId=6&Lang=2&Regid=1&reg=48) can return an empty response. Check collection status before drawing conclusions from an empty list.

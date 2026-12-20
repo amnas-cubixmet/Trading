@@ -116,3 +116,63 @@ def test_dated_session_cannot_be_reused(monkeypatch):
     assert s.classification(item) == "LIVE"
     s.calendar["NSE"] = t.replace(day=17).date()
     assert s.classification(item) != "LIVE"
+
+
+def test_readonly_observation_proves_clock_progress_and_rejects_recovery_gap():
+    from scripts.verify_feed import Incomplete, Observation
+
+    day = datetime(2026, 12, 18, 10, tzinfo=live.IST)
+    stamp = day.timestamp()
+
+    def snapshot(t):
+        q = dict(
+            key="NSE_EQ|T",
+            exchange="NSE",
+            kind="EQ",
+            provider="Upstox",
+            classification="LIVE",
+            stream=True,
+            freshnessMs=3000,
+            ltt=t,
+            received=t,
+            providerTime=t,
+            volume=1000,
+            ltp=10,
+            depth=[dict(bid=10, ask=10.01, bidQty=1, askQty=2)],
+        )
+        transport = dict(
+            connected=True,
+            connectedAt=stamp - 10,
+            lastPacket=t,
+            received=1,
+            requested=1,
+            packets=10 + int(t - stamp),
+            calendars={"NSE": str(day.date())},
+            segments={"NSE_EQ": 2},
+            retries=0,
+            resets=0,
+        )
+        return dict(armed=False, sampledAt=t, transport=transport, quotes=[q])
+
+    probe = Observation()
+    probe.observe(snapshot(stamp), stamp)
+    probe.observe(snapshot(stamp), stamp + 1)
+    with pytest.raises(Incomplete):
+        probe.result()
+    probe.observe(snapshot(stamp + 2), stamp + 2)
+    assert "3 checks" in probe.result()
+    for changes in [
+        {"retries": 1},
+        {"connected": False},
+        {"requested": 2},
+        {"resets": 1},
+        {"segments": {}},
+    ]:
+        data = snapshot(stamp + 3)
+        data["transport"].update(changes)
+        with pytest.raises(Incomplete):
+            probe.observe(data, stamp + 3)
+    with pytest.raises(Incomplete):
+        probe.observe(snapshot(stamp + 3), stamp + 6)
+    with pytest.raises(Incomplete):
+        probe.observe(dict(snapshot(stamp + 3), armed=True), stamp + 3)

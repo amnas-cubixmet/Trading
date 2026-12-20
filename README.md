@@ -32,6 +32,12 @@ python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 npm --prefix apps/web start
 ```
 
+## Reading Stocks
+
+- **Session history** shows dated closes and the research calculated for that session. Use the chart's Live button to inspect just that instrument on the subscription.
+- **Live only** lists the subscribed instruments even when there is no local history. It waits for a verified streaming quote. A missing or expired quote hides current prices and the chart. A new chart starts after the initial partial minute. The screen can show index quotes, but only cash equities participate in the paper strategy.
+- **Today’s news** lists primary releases by original publication date in India. Check **Source status** for failed requests and time precision. A matched BSE release offers **Research this stock** to open that issuer’s verified BSE history. Its link and timestamps are also available under **Company & news**. Archive and excluded items are separate.
+
 ## First research session
 
 1. Expect DATA UNAVAILABLE on a new installation. In Stocks search NSE or BSE for a cash equity and select a result for up to three years of completed sessions. The star saves an instrument. Open Company & news for timestamped publications. To choose a custom range, open Data center and add the instrument first in the watchlist. Index instruments are for inspection only. The browser stores watchlist identifiers locally.
@@ -55,6 +61,16 @@ Use only your authorised personal Upstox account. Generate a free [read-only Ana
 The standard session filter is weekdays 09:15–15:30 IST intersected with the provider calendar and NORMAL_OPEN. Special sessions are excluded. The chart aggregates observed trades into completed IST minutes and discards the first partial minute. Missing depth, a stale stream or broken continuity prevents execution. A gap longer than three seconds resets the warm-up. This can exclude illiquid instruments. New entries stop at 15:20, and an exit is attempted from 15:25 on valid quotes. There is no assumed fill during an outage.
 
 Pause replay and enable live paper once the feed has fresh bids and offers. Entries require 35 consecutive complete minutes on the candidate. All subscribed cash equities compete for one position in one persistent virtual account. It defaults to ₹10,000, configurable at inception. It uses an 8/21 SMA trend rule, 25 bp planned risk, 1% daily loss threshold, 25% allocation cap, 10% maximum drawdown threshold, 2% stop and 4% target. Results appear in Trades and the separate simulated ledger in Data center. Disconnect disarms and releases the subscription. Emergency stop also cancels pending replay orders, freezes positions and persists the block. Unlock runs integrity checks. Reconnect and re-enable separately. Never assume offline protection or a guaranteed exit price.
+
+### Observe a connected session
+
+With the local services running, connect in Data center during a regular exchange session. Leave live paper disabled. Check Stream diagnostics and run this command from the repository root in PowerShell.
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.verify_feed --seconds 60
+```
+
+In an activated Python environment use `python -m scripts.verify_feed --seconds 60`. This only reads the local health and feed endpoints. It does not take credentials, send requests to the broker or arm the account. It checks coverage, quote age, advancing trade clocks, cash depth and session continuity. It prints aggregate observations without symbols or prices. Exit code 1 means the observation could not be verified. An idle stock can fail this check. A pass covers just that sample. Independently compare observations against your authorised terminal.
 
 ## Implementation and limits
 
