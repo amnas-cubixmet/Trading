@@ -8,7 +8,6 @@ export function Center({ s, act, go, pick, seek, feed }: any) {
     [matches, found] = useState<any[]>([]),
     [keys, select] = useState<string[]>([]),
     [pending, working] = useState(false),
-    [news, articles] = useState(0),
     [capital, setCapital] = useState(10000);
   useEffect(() => {
     try {
@@ -28,7 +27,6 @@ export function Center({ s, act, go, pick, seek, feed }: any) {
     [chart, view] = useState<any>();
   const [first, from] = useState(date(365)),
     [last, to] = useState(date(1));
-  const [publisher, changePublisher] = useState("RBI");
   const movers = (feed?.quotes || [])
     .filter((x: any) => x.classification === "LIVE" && x.kind === "EQ")
     .sort((a: any, b: any) => b.pct - a.pct);
@@ -483,35 +481,7 @@ export function Center({ s, act, go, pick, seek, feed }: any) {
           </>
         )}
       </section>
-      <section>
-        <div className="row">
-          <h2>Official releases</h2>
-          <select
-            aria-label="Publisher"
-            value={publisher}
-            onChange={(e) => {
-              changePublisher(e.target.value);
-            }}
-            disabled={pending}
-          >
-            {["RBI", "SEBI", "BSE", "NSE", "PIB"].map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
-          <button
-            disabled={pending}
-            onClick={() =>
-              task(async () => {
-                await request("news?source=" + publisher, {});
-                articles((n) => n + 1);
-              })
-            }
-          >
-            Fetch releases
-          </button>
-        </div>
-      </section>
-      <Sources feed={feed} revision={news} />
+      <Sources feed={feed} />
     </>
   );
 }

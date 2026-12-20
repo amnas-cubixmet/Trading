@@ -179,62 +179,143 @@ def warehouse(item, bars):
 SOURCES = sources.RSS
 
 
+def bse_bindings(items, stamp):
+    """Same-day identity evidence from the public instrument directory."""
+    codes = {item.findtext("scripcode", "").strip() for item in items}
+    if not codes:
+        return {}
+    try:
+        directory = master("BSE", stamp.date())
+    except (ValueError, KeyError, TypeError, OSError):
+        return {}
+    checked = now()
+    if checked.date() != stamp.date() or checked < stamp:
+        return {}
+    matches = {}
+    for key, meta in directory.items():
+        code = meta.get("exchangeToken", "")
+        isin = meta.get("isin") or ""
+        if (
+            code not in codes
+            or meta.get("kind") != "EQ"
+            or not re.fullmatch(r"\d{6}", code)
+            or not re.fullmatch("INE[A-Z0-9]{9}", isin)
+            or key != "BSE_EQ|" + isin
+        ):
+            continue
+        matches.setdefault(code, set()).add(isin)
+    return {
+        code: dict(
+            code=code,
+            isin=next(iter(ids)),
+            checked=checked.isoformat(),
+            directory="https://assets.upstox.com/market-quote/instruments/exchange/BSE.json.gz",
+        )
+        for code, ids in matches.items()
+        if len(ids) == 1
+    }
+
+
+def publication(source, raw):
+    try:
+        if source == "SEBI":
+            parsed = datetime.strptime(raw, "%d %b, %Y %z")
+            return (
+                parsed.astimezone(IST).date().isoformat()
+                if parsed.utcoffset() == IST.utcoffset(None)
+                else ""
+            )
+        if source == "BSE":
+            return (
+                datetime.strptime(raw, "%d-%b-%Y %H:%M:%S")
+                .replace(tzinfo=IST)
+                .isoformat()
+            )
+        return parsedate_to_datetime(raw).isoformat()
+    except (TypeError, ValueError, OverflowError):
+        return ""
+
+
 def releases(source="RBI"):
     from .evidence import ingest
 
     sources.require(source)
     endpoint, _ = SOURCES[source]
-    root = fromstring(get(endpoint).content)
-    stamp = now()
-    records = []
-    with st.transaction() as db:
-        for item in root.findall("./channel/item")[:30]:
+    stats = dict(received=0, confirmed=0, matched=0)
+    status = "DATA UNAVAILABLE"
+    try:
+        root = fromstring(get(endpoint).content)
+        stamp = now()
+        items = root.findall("./channel/item")[:30]
+        bindings = bse_bindings(items, stamp) if source == "BSE" else {}
+        records = []
+        stats["received"] = len(items)
+        with st.transaction() as db:
+            if not sources.enabled(db, source):
+                raise ValueError("Source disabled")
+            for item in items:
 
-            def clean(tag):
-                return " ".join(
-                    html.unescape(
-                        re.sub("<[^>]*>", " ", item.findtext(tag, ""))
-                    ).split()
-                )[:1500]
+                def clean(tag):
+                    return " ".join(
+                        html.unescape(
+                            re.sub("<[^>]*>", " ", item.findtext(tag, ""))
+                        ).split()
+                    )[:1500]
 
-            raw = clean("pubDate")
-            try:
-                if source == "SEBI":
-                    parsed = datetime.strptime(raw, "%d %b, %Y %z")
-                    pub = (
-                        parsed.astimezone(IST).date().isoformat()
-                        if parsed.utcoffset() == IST.utcoffset(None)
-                        else ""
-                    )
-                elif source == "BSE":
-                    pub = (
-                        datetime.strptime(raw, "%d-%b-%Y %H:%M:%S")
-                        .replace(tzinfo=IST)
-                        .isoformat()
-                    )
-                else:
-                    pub = parsedate_to_datetime(raw).isoformat()
-            except (TypeError, ValueError, OverflowError):
-                pub = ""
-            url = clean("link")
-            title = clean("title")
-            result = ingest(
-                db,
-                source,
-                url,
-                title,
-                pub,
-                stamp,
-                clean("description"),
-                clean("scripcode"),
-                clean("guid"),
+                pub = publication(source, clean("pubDate"))
+                url = clean("link")
+                title = clean("title")
+                code = clean("scripcode")
+                issuer = (
+                    bindings.get(code) if pub[:10] == stamp.date().isoformat() else None
+                )
+                result = ingest(
+                    db,
+                    source,
+                    url,
+                    title,
+                    pub,
+                    stamp,
+                    clean("description"),
+                    code,
+                    clean("guid"),
+                    issuer=issuer,
+                )
+                if result == sources.PRIMARY:
+                    stats["confirmed"] += 1
+                    stats["matched"] += int(bool(issuer))
+                if result in (sources.PRIMARY, sources.UNVERIFIED):
+                    records.append((url, title, pub, stamp.isoformat()))
+            db.executemany("insert or ignore into news values(?,?,?,?)", records)
+        if not records:
+            raise ValueError("DATA UNAVAILABLE")
+        status = "Retrieved" if stats["confirmed"] else "No verified timestamp"
+        return records
+    except Exception as exc:
+        if isinstance(exc, ValueError) and (
+            re.fullmatch(r"Provider HTTP [0-9]{3}", str(exc))
+            or str(exc)
+            in (
+                "Provider connection unavailable",
+                "Source disabled",
+                "Provider rate limited. Retry later.",
             )
-            if result in (sources.PRIMARY, sources.UNVERIFIED):
-                records.append((url, title, pub, stamp.isoformat()))
-        db.executemany("insert or ignore into news values(?,?,?,?)", records)
-    if not records:
-        raise ValueError("DATA UNAVAILABLE")
-    return records
+        ):
+            status = str(exc)
+        raise ValueError(status) from None
+    finally:
+        with st.transaction() as db:
+            db.execute(
+                "insert into source_runs(source,at,status,received,confirmed,matched) values(?,?,?,?,?,?)",
+                (
+                    source,
+                    now().isoformat(),
+                    status,
+                    stats["received"],
+                    stats["confirmed"],
+                    stats["matched"],
+                ),
+            )
 
 
 INTERVALS = {

@@ -2,6 +2,9 @@ CREATE TABLE archive(id integer primary key,at real,kind text,body text);
 
 CREATE TABLE audit(at real,session text,event text,bar integer);
 
+CREATE TABLE bulletin_issuers(bulletin integer primary key references bulletins(id),
+            isin text not null, directory text not null, checked text not null);
+
 CREATE TABLE bulletins(id integer primary key,source text,url text,title text,summary text,published text,retrieved text,code text,ref text,updated text,fingerprint text,verdict text,reason text,unique(source,url,published,fingerprint,code,updated));
 
 CREATE TABLE company(instrument text,part text,retrieved text,body text,primary key(instrument,part,retrieved));
@@ -30,6 +33,9 @@ CREATE TABLE notes(at real,session text,note text);
 CREATE TABLE preferences(id integer primary key,at integer,name text,value integer);
 
 CREATE TABLE reviews(id integer primary key,day text,body text);
+
+CREATE TABLE source_runs(id integer primary key,source text,at text,status text,
+            received integer,confirmed integer,matched integer);
 
 CREATE TABLE state(id integer primary key,body text);
 

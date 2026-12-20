@@ -60,3 +60,33 @@ test("Clock rollback, invalid timestamps, disconnected transport and snapshots n
     guardFeed(data, 100200).quotes.every((q) => q.classification !== "LIVE"),
   );
 });
+
+import {
+  verifiedToday,
+  untilMidnight,
+} from "../apps/web/app/publication-clock.ts";
+test("IST midnight hides previous-day headlines even when refreshed or materially updated today", () => {
+  const now = Date.parse("2026-12-19T18:30:00Z");
+  const article = {
+    verdict: "PRIMARY SOURCE CONFIRMED",
+    published: "2026-12-20T00:00:00+05:30",
+    retrieved: "2026-12-19T18:30:00Z",
+  };
+  const data = {
+    date: "2026-12-20",
+    today: [
+      article,
+      {
+        ...article,
+        published: "2026-12-19T18:29:59Z",
+        updated: article.retrieved,
+      },
+      { ...article, published: "2026-12-20" },
+      { ...article, retrieved: "2026-12-20T01:00:00+05:30" },
+      { ...article, verdict: "CONFLICTING REPORTS" },
+    ],
+  };
+  assert.equal(untilMidnight(now - 1), 1);
+  assert.deepEqual(verifiedToday(data, now), [article]);
+  assert.deepEqual(verifiedToday(data, now + 86400000), []);
+});

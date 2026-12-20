@@ -167,8 +167,12 @@ def detail(dataset: str):
         )
         context = peer_context(db, a, info)
         health = [
-            dict(source=k, at=t, status=s)
-            for k, t, s in db.execute("select * from cycles where name like 'rss-%'")
+            dict(
+                source=r["source"],
+                at=evidence.instant(r["at"]).timestamp(),
+                status=r["status"],
+            )
+            for r in source_health(db)
         ]
     return dict(
         **a,
@@ -282,8 +286,10 @@ def background(done):
     while not done.wait(15):
         try:
             names = snapshots()
-            if not names:
-                continue
+            for source in provider.SOURCES:
+                if done.is_set():
+                    return
+                cycle("rss-" + source, 3600, lambda: len(provider.releases(source)))
             seen = set()
             for name, digest, key, day in names:
                 if done.is_set():
@@ -306,13 +312,17 @@ def background(done):
                     cycle(
                         "extend-" + key, 21600, lambda: provider.extend(name)["symbol"]
                     )
-            for source in provider.SOURCES:
-                if done.is_set():
-                    return
-                cycle("rss-" + source, 3600, lambda: len(provider.releases(source)))
         except Exception:
             if done.wait(30):
                 return
+
+
+def source_health(db):
+    return [
+        dict(source=k, at=t, status=s, received=n, confirmed=c, matched=m)
+        for k, t, s, n, c, m in db.execute("""select source,at,status,received,confirmed,matched
+        from source_runs where id in (select max(id) from source_runs group by source) order by source""")
+    ]
 
 
 @router.get("/sources")
@@ -324,6 +334,7 @@ def source_list():
                 for k, v in sources.REGISTRY.items()
             ],
             roles=evidence.ROLES,
+            health=source_health(db),
             counts=dict(
                 db.execute("select verdict,count(*) from bulletins group by verdict")
             ),

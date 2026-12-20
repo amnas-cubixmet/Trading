@@ -1,8 +1,34 @@
+import { ArrowUpRight } from "lucide-react";
 import { useState, useEffect } from "react";
 import type { News, Feed, Publications } from "./stocks.types";
+import { verifiedToday, untilMidnight, istDay } from "./publication-clock";
 import { Table, pct, at, request } from "./ui";
 
-function Article({ n }: { n: News }) {
+function usePublicationClock() {
+  const [now, set] = useState(() => Date.now());
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    function check() {
+      clearTimeout(timer);
+      const t = Date.now();
+      set(t);
+      timer = setTimeout(check, Math.min(30000, untilMidnight(t)));
+    }
+    check();
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, []);
+  return now;
+}
+const dateTime = (value: string) => at(Date.parse(value) / 1000) + " IST";
+
+type OpenStock = (key: string) => Promise<void>;
+function Article({ n, openStock }: { n: News; openStock?: OpenStock }) {
+  const [opening, wait] = useState(false);
+  const [issue, show] = useState("");
   const r = n.reaction;
   return (
     <article className="evidence">
@@ -10,19 +36,57 @@ function Article({ n }: { n: News }) {
         {n.source} · {n.verdict} · {n.topic}
       </small>
       <a href={n.url} rel="noreferrer" target="_blank">
-        {n.title} ↗
+        {n.title} <ArrowUpRight size={14} aria-hidden />
       </a>
       {n.summary && <p>{n.summary}</p>}
       <small>
-        Published {n.published} {n.updated && " · Updated " + n.updated} · First
-        retrieved {n.retrieved}
+        Published {dateTime(n.published)}{" "}
+        {n.updated && " · Updated " + dateTime(n.updated)} · First retrieved{" "}
+        {dateTime(n.retrieved)}
       </small>
+      {openStock && n.source === "BSE" && n.isin && n.checked && (
+        <div className="row">
+          <button
+            disabled={opening}
+            onClick={async () => {
+              wait(true);
+              show("");
+              try {
+                await openStock("BSE_EQ|" + n.isin);
+              } catch (e) {
+                show("DATA UNAVAILABLE · " + (e as Error).message);
+              } finally {
+                wait(false);
+              }
+            }}
+          >
+            {opening ? "Opening history…" : "Research this stock"}{" "}
+            <ArrowUpRight size={14} />
+          </button>
+          <small>{issue || "BSE · " + n.isin}</small>
+        </div>
+      )}
       <details>
         <summary>{n.impact} potential impact · interpretation</summary>
         <p>
           {n.interpretation} {n.counterargument}
         </p>
         <small>Document reference · {n.ref}</small>
+        {n.source === "BSE" && (
+          <small>
+            BSE exchange time interpreted in IST · Scrip{" "}
+            {n.code || "unavailable"}
+          </small>
+        )}
+        {n.isin && (
+          <small>
+            Matched to {n.isin} ·{" "}
+            <a href={n.directory} target="_blank" rel="noreferrer">
+              Upstox directory ↗
+            </a>{" "}
+            · checked {dateTime(n.checked)}
+          </small>
+        )}
         {r ? (
           <p>
             Observed in {r.provider} history · {r.instrument}. The change
@@ -40,22 +104,33 @@ function Article({ n }: { n: News }) {
     </article>
   );
 }
-export function PublicationsView({ data }: { data: Publications }) {
-  const current = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
-  const today = data.date === current ? data.today : [];
+export function PublicationsView({
+  data,
+  openStock,
+}: {
+  data: Publications;
+  openStock?: OpenStock;
+}) {
+  usePublicationClock();
+  const now = Date.now();
+  const current = istDay(now);
+  const today = verifiedToday(data, now);
   return (
     <>
       <h3>
         Today’s News <small>{current} · IST</small>
       </h3>
+      {data.date !== current && (
+        <small>DATA UNAVAILABLE · Awaiting a current local snapshot</small>
+      )}
       {!today.length && <p>NO VERIFIED NEWS TODAY.</p>}
       {today.map((n) => (
-        <Article key={n.url} n={n} />
+        <Article key={n.url} n={n} openStock={openStock} />
       ))}
       <details>
         <summary>Verified archive · {data.archive.length}</summary>
         {data.archive.map((n) => (
-          <Article key={n.url} n={n} />
+          <Article key={n.url} n={n} openStock={openStock} />
         ))}
         {!data.archive.length && <p>DATA UNAVAILABLE</p>}
       </details>
@@ -89,19 +164,38 @@ type Source = {
 };
 type Registry = {
   sources: Source[];
+  health: {
+    source: string;
+    at: string;
+    status: string;
+    received: number;
+    confirmed: number;
+    matched: number;
+  }[];
   roles: Record<string, string>;
   history: [number, string, number][];
   latest: Publications;
   counts: Record<string, number>;
 };
-export function Sources({ feed, revision }: { feed: Feed; revision: number }) {
+export function Sources({
+  feed,
+  standalone = false,
+  openStock,
+}: {
+  feed?: Feed;
+  standalone?: boolean;
+  openStock?: OpenStock;
+}) {
+  const [publisher, choose] = useState("BSE");
+  const [pending, wait] = useState(false);
+  const day = istDay(usePublicationClock());
   const [config, set] = useState<Registry>(),
     [status, show] = useState(""),
     [seq, bump] = useState(0);
   useEffect(() => {
     let active = true;
     const load = () =>
-      request("stocks/sources")
+      request("stocks/sources", undefined, AbortSignal.timeout(8000))
         .then((r) => {
           if (active) set(r);
         })
@@ -114,7 +208,20 @@ export function Sources({ feed, revision }: { feed: Feed; revision: number }) {
       active = false;
       clearInterval(timer);
     };
-  }, [seq, revision]);
+  }, [seq, day]);
+  async function collect() {
+    wait(true);
+    show("Checking " + publisher + "…");
+    try {
+      await request("news?source=" + publisher, {});
+      show(publisher + " checked. See source status for coverage.");
+    } catch (e) {
+      show(publisher + " · " + (e as Error).message);
+    } finally {
+      bump((n) => n + 1);
+      wait(false);
+    }
+  }
   async function change(route: string, body: object) {
     try {
       await request("stocks/" + route, body);
@@ -126,12 +233,66 @@ export function Sources({ feed, revision }: { feed: Feed; revision: number }) {
   }
   return (
     <section>
-      <h2>Financial evidence</h2>
+      <div className="row">
+        <h2>Official releases</h2>
+        <select
+          aria-label="Publisher"
+          value={publisher}
+          disabled={pending}
+          onChange={(e) => choose(e.target.value)}
+        >
+          {config?.sources
+            .filter((s) => s.kind === "Official RSS")
+            .map((s) => (
+              <option key={s.name} disabled={!s.enabled}>
+                {s.name}
+              </option>
+            ))}
+        </select>
+        <button
+          disabled={
+            pending ||
+            !config?.sources.some((s) => s.name === publisher && s.enabled)
+          }
+          onClick={collect}
+        >
+          Fetch releases
+        </button>
+      </div>
+      <small>
+        Only original publications from today in India appear here. Source
+        confirmation verifies origin. Impact is an interpretation.
+      </small>
+      {status && <p role="status">{status}</p>}
       {!config ? (
         <p>DATA UNAVAILABLE</p>
       ) : (
         <>
-          <PublicationsView data={config.latest} />
+          <details open={!config.latest.today.length && standalone}>
+            <summary>Source status · latest retrieval attempts</summary>
+            <Table
+              head="Publisher|Last attempt IST|Result|RSS items|Primary records|ISIN matches"
+              rows={config.sources
+                .filter((s) => s.kind === "Official RSS")
+                .map((s) => {
+                  const h = config.health.find((r) => r.source === s.name);
+                  return [
+                    s.name,
+                    h ? at(Date.parse(h.at) / 1000) : "—",
+                    s.enabled ? h?.status || "Not checked" : "Disabled",
+                    h?.received ?? "—",
+                    h?.confirmed ?? "—",
+                    s.name === "BSE" ? (h?.matched ?? "—") : "—",
+                  ];
+                })}
+            />
+            <small>
+              Counts describe the last poll before display filters and
+              deduplication. A failed check leaves previous publications dated
+              by their original publication time.
+            </small>
+          </details>
+          <PublicationsView data={config.latest} openStock={openStock} />
           <details>
             <summary>Source registry and audit</summary>
             <p>
@@ -172,7 +333,7 @@ export function Sources({ feed, revision }: { feed: Feed; revision: number }) {
               rows={Object.entries(config.roles)}
             />
           </details>
-          {!!feed?.quotes.length && (
+          {!standalone && !!feed?.quotes.length && (
             <details>
               <summary>Quote freshness limits</summary>
               <p>
@@ -214,7 +375,6 @@ export function Sources({ feed, revision }: { feed: Feed; revision: number }) {
               ))}
             </details>
           )}
-          <p role="status">{status}</p>
         </>
       )}
     </section>

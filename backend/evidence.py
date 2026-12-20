@@ -49,16 +49,32 @@ def normalize(text):
 
 
 def ingest(
-    db, source, url, title, published, received, summary="", code="", ref="", updated=""
+    db,
+    source,
+    url,
+    title,
+    published,
+    received,
+    summary="",
+    code="",
+    ref="",
+    updated="",
+    *,
+    issuer=None,
 ):
     verdict = RELIABLE if source == "Upstox" else PRIMARY
     reason = ""
+    if received.tzinfo:
+        received = received.astimezone(IST)
     text = title + " " + summary
     if source == "BSE" and code and title.endswith("(" + code + ")"):
         text = title[: -(len(code) + 2)] + " " + summary
     fingerprint = hashlib.sha256(normalize(text).encode()).hexdigest()
+    title_code = re.search(r"\((\d{6})\)\s*$", title) if source == "BSE" else None
     if (
-        not accepts(source, url)
+        (title_code and code != title_code[1])
+        or (source == "BSE" and code and not re.fullmatch(r"\d{6}", code))
+        or not accepts(source, url)
         or not title.strip()
         or INJECTION.search(text)
         or not enabled(db, source)
@@ -133,7 +149,7 @@ def ingest(
         code = ""
     else:
         ref = ref or urlsplit(url).path.rsplit("/", 1)[-1]
-    db.execute(
+    inserted = db.execute(
         """insert or ignore into bulletins(source,url,title,summary,published,retrieved,code,ref,updated,fingerprint,verdict,reason)
         values(?,?,?,?,?,?,?,?,?,?,?,?)""",
         (
@@ -151,6 +167,26 @@ def ingest(
             reason,
         ),
     )
+    # Bind identity only at first ingestion. Later directory revisions cannot
+    # change an older proposal or retrospectively license a match.
+    if (
+        issuer
+        and inserted.rowcount
+        and source == "BSE"
+        and verdict in (PRIMARY, CONFLICT)
+    ):
+        isin = issuer["isin"]
+        if (
+            issuer["code"] != code
+            or not re.fullmatch("INE[A-Z0-9]{9}", isin)
+            or instant(issuer["checked"]) < received
+            or instant(issuer["checked"]).date() != instant(published).date()
+        ):
+            raise ValueError("Invalid issuer binding")
+        db.execute(
+            "insert into bulletin_issuers values(?,?,?,?)",
+            (inserted.lastrowid, isin, issuer["directory"], issuer["checked"]),
+        )
     return verdict
 
 
@@ -159,15 +195,18 @@ def identity(r, meta):
 
     if r["source"] == "Upstox":
         return r["code"] == meta["key"]
-    if (
-        r["source"] == "BSE"
-        and meta.get("exchange") == "BSE"
-        and meta.get("exchangeToken")
-        and r["code"]
-    ):
-        return r["code"] == meta["exchangeToken"]
-    if r["source"] == "NSE" and r.get("code") and meta.get("exchange") == "NSE":
-        return r["code"].upper() == meta.get("symbol")
+    if r["source"] == "BSE" and r.get("code"):
+        if meta.get("exchange") == "BSE" and meta.get("exchangeToken"):
+            if r["code"] != str(meta["exchangeToken"]):
+                return False
+            return not r.get("isin") or r["isin"] == meta.get("isin")
+        return bool(
+            r.get("isin")
+            and r["isin"] == meta.get("isin")
+            and meta.get("key") == meta.get("exchange", "") + "_EQ|" + r["isin"]
+        )
+    if r["source"] == "NSE" and r.get("code"):
+        return meta.get("exchange") == "NSE" and r["code"].upper() == meta.get("symbol")
     return matches(r["title"], meta)
 
 
@@ -269,12 +308,22 @@ def records(db, meta, asof, bars=None, only_today=False):
     results = dict(today=[], archive=[], excluded=[], date=today)
     cur = db.execute(
         """select source,url,title,summary,published,retrieved,code,ref,updated,verdict,reason,fingerprint
-        from bulletins where verdict!=? and published>=? and published<=? order by published desc,id desc""",
-        (REJECTED, today if only_today else "", now.isoformat()),
+        ,i.isin,i.directory,i.checked from bulletins b
+        left join bulletin_issuers i on i.bulletin=b.id and i.checked<=?
+        where verdict!=? and published>=? and published<=? order by published desc,b.id desc""",
+        (now.isoformat(), REJECTED, today if only_today else "", now.isoformat()),
     )
     fields = [c[0] for c in cur.description]
     seen = set()
-    blocked = set()
+    # A publisher can revise the original timestamp into a previous day.
+    # Exclude both variants as soon as the conflicting record becomes known.
+    blocked = {
+        url
+        for (url,) in db.execute(
+            "select distinct url from bulletins where verdict=? and retrieved<=?",
+            (CONFLICT, now.isoformat()),
+        )
+    }
     candidates = []
     permissions = {}
     for row in cur:
@@ -342,6 +391,15 @@ def statements(db, key, asof):
                     issues.add(" · ".join(metric))
                 facts[metric] = v
         latest[part] = obj
+    if issues:
+        for part in ("income-statement", "annual", "balance-sheet"):
+            if part in latest:
+                latest[part]["data"] = [
+                    cell
+                    for cell in latest[part]["data"]
+                    if " · ".join((part, cell["period"], cell["unit"], cell["metric"]))
+                    not in issues
+                ]
     return latest if visible else {}, sorted(issues)
 
 
@@ -354,24 +412,48 @@ def audit(db, item, stamp, requires_news=False):
     news = records(db, item, stamp, only_today=True)
     _, issues = statements(db, item["key"], stamp)
     references = [
-        {k: r[k] for k in ("source", "url", "published", "retrieved", "verdict", "ref")}
+        {
+            k: r[k]
+            for k in (
+                "source",
+                "url",
+                "published",
+                "retrieved",
+                "verdict",
+                "ref",
+                "code",
+                "isin",
+                "directory",
+                "checked",
+                "fingerprint",
+            )
+        }
         for r in news["today"]
     ]
     # Disabling an adapter must never clear an already known conflict.
+    now = stamp.astimezone(IST)
     disputed = db.execute(
-        """select source,code,title from bulletins where verdict=? and
-        published>=? and published<=? and retrieved<=?""",
+        """select source,code,title,i.isin from bulletins b
+        left join bulletin_issuers i on i.bulletin=b.id and i.checked<=?
+        where b.published>=? and b.published<=? and b.retrieved<=? and b.verdict!=?
+        and exists (select 1 from bulletins x where x.url=b.url and x.verdict=? and x.retrieved<=?)""",
         (
+            now.isoformat(),
+            str(now.date()),
+            now.isoformat(),
+            now.isoformat(),
+            REJECTED,
             CONFLICT,
-            str(stamp.astimezone(IST).date()),
-            stamp.astimezone(IST).isoformat(),
-            stamp.astimezone(IST).isoformat(),
+            now.isoformat(),
         ),
     )
     conflict = bool(
         issues
         or any(r["verdict"] == CONFLICT for r in news["excluded"])
-        or any(identity(dict(source=s, code=c, title=t), item) for s, c, t in disputed)
+        or any(
+            identity(dict(source=s, code=c, title=t, isin=i), item)
+            for s, c, t, i in disputed
+        )
     )
     reason = (
         "CONFLICTING REPORTS"

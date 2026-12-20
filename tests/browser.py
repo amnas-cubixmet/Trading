@@ -23,6 +23,53 @@ with sync_playwright() as pw:
     page.set_default_timeout(45000)
     expect(page.get_by_text("DATA UNAVAILABLE", exact=True)).to_be_visible()
     expect(page.locator("h1")).to_have_text("Stocks")
+    click("Today’s news")
+    expect(page.get_by_text("NO VERIFIED NEWS TODAY.", exact=True)).to_be_visible()
+    expect(page.get_by_text("Verified archive · 0", exact=True)).to_be_visible()
+    if os.getenv("CHECK_RELEASES"):
+        page.get_by_label("Publisher", exact=True).select_option("BSE")
+        with page.expect_response(lambda r: "news?source=BSE" in r.url) as received:
+            click("Fetch releases")
+        assert received.value.ok
+        expect(page.get_by_role("status")).to_contain_text("BSE checked")
+        page.wait_for_function(
+            """() => Array.from(document.querySelectorAll('tr')).some(r=>r.textContent.includes('BSE')&&r.textContent.includes("Retrieved"))"""
+        )
+        page.set_viewport_size({"width": 360, "height": 800})
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        articles = page.locator("article.evidence:visible")
+        print("Publications visible today", articles.count())
+        for article in articles.all():
+            assert "PRIMARY SOURCE CONFIRMED" in article.inner_text()
+            assert (
+                article.locator("a")
+                .first.get_attribute("href")
+                .startswith("https://www.bseindia.com/")
+            )
+        if os.getenv("SHOT"):
+            page.screenshot(path="/tmp/news-mobile.png", full_page=True)
+        page.set_viewport_size({"width": 1350, "height": 900})
+        if os.getenv("CHECK_ISSUER"):
+            report = articles.filter(has_text="Research this stock").first
+            link = report.locator("a").first.get_attribute("href")
+            isin = report.locator(".row small").first.inner_text().split(" · ")[-1]
+            report.get_by_role("button", name="Research this stock").click()
+            expect(page.locator(".plot")).to_be_visible(timeout=55000)
+            expect(page.locator(".identity")).to_contain_text("BSE")
+            expect(page.locator(".identity")).to_contain_text(isin)
+            click("Company & news")
+            expect(
+                page.locator(".research article.evidence:visible").first
+            ).to_be_visible()
+            assert link in page.locator(
+                ".research article.evidence:visible a"
+            ).evaluate_all("nodes=>nodes.map(n=>n.getAttribute('href'))")
+            assert not errors, errors
+            b.close()
+            print(
+                "Official release to issuer history, chart and company evidence passed"
+            )
+            raise SystemExit(0)
     click("Data center")
     page.get_by_placeholder("Company, symbol or index").fill("RELIANCE")
     click("Search instruments")
@@ -64,7 +111,7 @@ with sync_playwright() as pw:
     expect(page.get_by_text("Next session close", exact=False)).to_be_visible()
     click("Validation")
     click("Company & news")
-    expect(page.get_by_text("NO VERIFIED NEWS TODAY.", exact=True)).to_be_visible()
+    expect(page.locator(".research h3").filter(has_text="Today’s News")).to_be_visible()
     click("5m")
     click("Replay candles")
     click("Next candle")

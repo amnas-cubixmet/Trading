@@ -1,9 +1,10 @@
 """Read-only, identity-bound company evidence. Never enters replay or the order path."""
 
 import json
+import math
 import re
 from datetime import datetime
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 from . import evidence, sources, store
 from . import provider as p
@@ -17,15 +18,64 @@ def matches(title, meta):
 
     name = normal(meta.get("name") or "")
     isin = meta.get("isin") or ""
-    words = " " + normal(title) + " "
-    return bool(
-        (re.fullmatch(r"IN[A-Z0-9]{10}", isin) and " " + isin.lower() + " " in words)
-        or (
-            len(name.split()) >= 2
-            and name.endswith(" ltd")
-            and " " + name + " " in words
-        )
-    )
+    codes = set(re.findall(r"\bIN[A-Z0-9]{10}\b", title.upper()))
+    if codes:
+        return codes == {isin}
+    # Avoid mentions, ambiguous suffixes and parent/subsidiary name collisions.
+    issuer = re.split(r"\s+[-–—]\s+|:|\s*\(\d{6}\)\s*$", title, maxsplit=1)[0]
+    return len(name.split()) >= 2 and name.endswith(" ltd") and normal(issuer) == name
+
+
+def valid_number(x):
+    return type(x) in (int, float) and math.isfinite(x)
+
+
+def parse_report(data, part, stamp):
+    if data.get("type") != "consolidated" or data.get("units_in") != "crore":
+        raise ValueError("Unexpected statement scope or unit")
+    result = []
+    seen = {}
+    for line in data.get(
+        "income_statement" if part == "income-statement" else "full_statement", []
+    ):
+        label = line.get("category") or line.get("particular", "")
+        if label not in ("revenue", "net_profit") and not re.search(
+            r"\b(debt|borrowings)\b", label, re.I
+        ):
+            continue
+        for row in line["history"][:4]:
+            value = row.get("value")
+            if value is None:
+                continue
+            period = row["period"]
+            moment = datetime.strptime(period, "%b %Y")
+            if (
+                moment.strftime("%b %Y") != period
+                or (moment.year, moment.month) > (stamp.year, stamp.month)
+                or moment.year < 1990
+            ):
+                raise ValueError("Invalid or future reporting period")
+            change = row.get("change")
+            if not valid_number(value) or (
+                change is not None and not valid_number(change)
+            ):
+                raise ValueError("Invalid financial metric")
+            key = (label, period)
+            # Preserve divergent rows for the point-in-time conflict detector.
+            # It withholds both values and blocks entries, including on restart.
+            if key in seen and seen[key] == value:
+                continue
+            seen[key] = value
+            result.append(
+                dict(
+                    metric=label,
+                    period=period,
+                    value=value,
+                    change=change,
+                    unit=data["units_in"],
+                )
+            )
+    return result
 
 
 def extract(key, part, data, stamp):
@@ -34,12 +84,7 @@ def extract(key, part, data, stamp):
         for item in data.get(key, []):
             url = item["article_link"]
             pub = datetime.fromtimestamp(item["published_time"] / 1000, p.IST)
-            if (
-                urlsplit(url).scheme == "https"
-                and urlsplit(url).hostname in ("upstox.com", "www.upstox.com")
-                and pub <= stamp
-                and item["heading"]
-            ):
+            if sources.accepts("Upstox", url) and pub <= stamp and item["heading"]:
                 out.append(
                     dict(
                         url=url,
@@ -66,28 +111,7 @@ def extract(key, part, data, stamp):
             {k: v.get(k) for k in ("name", "expiry_date", "amount", "ratio")}
             for v in data[:15]
         ]
-    if data.get("type") != "consolidated":
-        raise ValueError("Unexpected statement scope")
-    result = []
-    for line in data.get(
-        "income_statement" if part == "income-statement" else "full_statement", []
-    ):
-        label = line.get("category") or line.get("particular", "")
-        if label in ("revenue", "net_profit") or re.search(
-            r"\b(debt|borrowings)\b", label, re.I
-        ):
-            result.extend(
-                dict(
-                    metric=label,
-                    period=r["period"],
-                    value=r["value"],
-                    change=r.get("change"),
-                    unit=data["units_in"],
-                )
-                for r in line["history"][:4]
-                if r.get("value") is not None
-            )
-    return result
+    return parse_report(data, part, stamp)
 
 
 def retrieve(item, token, cancel=None):

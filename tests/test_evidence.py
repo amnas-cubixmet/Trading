@@ -227,3 +227,156 @@ def test_quote_volume_rollback_is_critical():
     s.armed = True
     s.update(dict(q, ltt=31, volume=999))
     assert not s.armed and not s.quotes and not s.windows
+
+
+def test_cross_listing_requires_point_in_time_issuer_binding(db):
+    from backend import company
+
+    target = dict(META, key="NSE_EQ|INE000000001", exchange="NSE", isin="INE000000001")
+    binding = dict(
+        code="012345",
+        isin=target["isin"],
+        directory="https://assets.upstox.com/market-quote/instruments/exchange/BSE.json.gz",
+        checked=(NOW + timedelta(seconds=2)).isoformat(),
+    )
+    add(db, issuer=binding)
+    add(db, url=URL + "other", code="123456")
+    assert not e.audit(db, target, NOW, True)["allowed"]
+    decision = e.audit(db, target, NOW + timedelta(seconds=3), True)
+    assert decision["allowed"] and len(decision["references"]) == 1
+    assert decision["references"][0]["isin"] == target["isin"]
+    assert not e.audit(
+        db, dict(target, key="NSE_EQ|INE000000002"), NOW + timedelta(seconds=3), True
+    )["allowed"]
+    for title in [
+        "New Example Instruments Ltd",
+        "Example Instruments Ltd Holdings",
+        "Example Instruments Ltd - INE000000002",
+        "INE000000001 vs INE000000002",
+    ]:
+        assert not company.matches(title, target)
+    assert add(db, title="Example Instruments Ltd (654321)") == src.REJECTED
+
+
+def test_cross_day_conflict_blocks_both_directions(db):
+    add(db)
+    earlier = NOW - timedelta(days=1)
+    assert add(db, when=earlier, received=NOW + timedelta(seconds=10)) == src.CONFLICT
+    assert e.audit(db, META, NOW, True)["allowed"]
+    assert e.audit(db, META, NOW + timedelta(seconds=11))["reason"] == src.CONFLICT
+    assert not e.records(db, META, NOW + timedelta(seconds=11), only_today=True)[
+        "today"
+    ]
+    db.execute("insert into preferences(at,name,value) values(1,'source:BSE',0)")
+    assert not e.audit(db, META, NOW + timedelta(seconds=11))["allowed"]
+
+
+def test_directory_collision_drops_bindings(monkeypatch):
+    tree = provider.fromstring(b"<item><scripcode>123456</scripcode></item>")
+    directory = {
+        f"BSE_EQ|INE00000000{i}": dict(
+            isin=f"INE00000000{i}", exchangeToken="123456", kind="EQ"
+        )
+        for i in (1, 2)
+    }
+    monkeypatch.setattr(provider, "master", lambda *args: directory)
+    monkeypatch.setattr(provider, "now", lambda: NOW)
+    assert not provider.bse_bindings([tree], NOW)
+    directory.pop("BSE_EQ|INE000000001")
+    assert provider.bse_bindings([tree], NOW)["123456"]["isin"] == "INE000000002"
+    assert not provider.bse_bindings([tree], NOW - timedelta(days=1))
+
+
+def test_release_health_and_repeated_retrieval(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    store.boot()
+
+    class Payload:
+        content = b"""<rss><channel><item><title>Example Instruments Ltd (012345)</title>
+        <link>https://www.bseindia.com/test/a</link><scripcode>012345</scripcode>
+        <pubDate>19-Dec-2026 11:30:00</pubDate></item></channel></rss>"""
+
+    monkeypatch.setattr(provider, "now", lambda: NOW)
+    monkeypatch.setattr(provider, "get", lambda *args: Payload())
+    monkeypatch.setattr(
+        provider,
+        "master",
+        lambda *args: {
+            "BSE_EQ|INE000000001": dict(
+                isin="INE000000001", exchangeToken="012345", kind="EQ"
+            )
+        },
+    )
+    provider.releases("BSE")
+    provider.releases("BSE")
+    info = stocks.source_list()
+    assert info["health"][0]["matched"] == 1 and len(info["latest"]["today"]) == 1
+
+    def fail(*args):
+        raise ValueError("Provider HTTP 503")
+
+    monkeypatch.setattr(provider, "get", fail)
+    with pytest.raises(ValueError):
+        provider.releases("BSE")
+    assert stocks.source_list()["health"][0]["status"] == "Provider HTTP 503"
+    with store.transaction() as con:
+        assert con.execute("select count(*) from source_runs").fetchone() == (3,)
+        assert con.execute("select count(*) from bulletin_issuers").fetchone() == (1,)
+
+
+@pytest.mark.parametrize(
+    "value,period,unit",
+    [
+        (True, "Sep 2026", "crore"),
+        ("3", "Sep 2026", "crore"),
+        (3, "Mar 2027", "crore"),
+        (3, "Sep 2026", "unknown"),
+        (float("inf"), "Sep 2026", "crore"),
+    ],
+)
+def test_company_reports_reject_untrusted_values(value, period, unit):
+    from backend import company
+
+    data = dict(
+        type="consolidated",
+        units_in=unit,
+        income_statement=[
+            dict(category="revenue", history=[dict(period=period, value=value)])
+        ],
+    )
+    with pytest.raises(ValueError):
+        company.extract("X", "income-statement", data, NOW)
+
+
+def test_statement_conflict_in_one_payload_hides_disputed_metric_and_blocks_entry(db):
+    from backend import company
+
+    rows = [dict(value=v, period="Sep 2026") for v in [9, 9, 8]]
+    result = company.extract(
+        "X",
+        "income-statement",
+        dict(
+            type="consolidated",
+            units_in="crore",
+            income_statement=[
+                dict(category="revenue", history=rows),
+                dict(
+                    category="net_profit", history=[dict(value=-1, period="Sep 2026")]
+                ),
+            ],
+        ),
+        NOW,
+    )
+    assert len(result) == 3
+    db.execute(
+        "insert into company values(?,?,?,?)",
+        (
+            META["key"],
+            "income-statement",
+            NOW.isoformat(),
+            json.dumps(dict(retrieved=NOW.isoformat(), data=result)),
+        ),
+    )
+    report, conflicts = e.statements(db, META["key"], NOW)
+    assert len(conflicts) == 1 and report["income-statement"]["data"] == [result[-1]]
+    assert not e.audit(db, META, NOW)["allowed"]

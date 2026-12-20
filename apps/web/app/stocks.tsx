@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Search, ArrowUpRight } from "lucide-react";
+import { Sources } from "./evidence";
 import { LiveWorkspace } from "./live-workspace";
 import { Instrument } from "./instrument";
 import { request, money, pct, Table, at } from "./ui";
@@ -163,7 +164,9 @@ export function Stocks({
   const selected =
     pinned && (!key || pinned.key === key)
       ? pinned
-      : rows.find((r) => r.key === key) || rows[0];
+      : key
+        ? rows.find((r) => r.key === key)
+        : rows[0];
   useEffect(() => {
     let active = true;
     error("");
@@ -235,7 +238,16 @@ export function Stocks({
           >
             Live only
           </button>
+          <button
+            className={mode === "news" ? "active" : ""}
+            onClick={() => setMode("news")}
+          >
+            Today’s news
+          </button>
         </div>
+      )}
+      {view && mode === "news" && (
+        <Sources feed={feed} standalone openStock={load} />
       )}
       {view && mode === "live" && (
         <LiveWorkspace
@@ -281,7 +293,7 @@ export function Stocks({
                     return (
                       <button
                         key={r.key}
-                        aria-pressed={r.key === selected.key}
+                        aria-pressed={r.key === selected?.key}
                         onClick={() => choose(r.key)}
                       >
                         <span>
@@ -323,7 +335,9 @@ export function Stocks({
                 />
               ) : (
                 <section>
-                  {notice ? "DATA UNAVAILABLE" : "Reading verified history…"}
+                  {notice || (!selected && key && rows.length)
+                    ? "DATA UNAVAILABLE · No matching stock history"
+                    : "Reading verified history…"}
                 </section>
               )}
             </div>

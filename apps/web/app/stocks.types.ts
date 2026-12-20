@@ -44,6 +44,10 @@ export type Publications = {
 export type News = {
   source: string;
   topic: string;
+  code?: string;
+  checked?: string;
+  directory?: string;
+  isin?: string;
   verdict: string;
   ref: string;
   summary: string;

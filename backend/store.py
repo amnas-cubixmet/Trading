@@ -91,6 +91,14 @@ def boot():
         create table if not exists preferences(id integer primary key,at integer,name text,value integer);
         create table if not exists bulletins(id integer primary key,source text,url text,title text,summary text,published text,retrieved text,code text,ref text,updated text,fingerprint text,verdict text,reason text,unique(source,url,published,fingerprint,code,updated));
         create index if not exists bulletin_dates on bulletins(published,retrieved);
+        create index if not exists bulletin_conflicts on bulletins(verdict,retrieved,url);
+        create index if not exists bulletin_urls on bulletins(url,verdict,retrieved);
+        create index if not exists bulletin_fingerprints on bulletins(source,fingerprint);
+        create table if not exists bulletin_issuers(bulletin integer primary key references bulletins(id),
+            isin text not null, directory text not null, checked text not null);
+        create table if not exists source_runs(id integer primary key,source text,at text,status text,
+            received integer,confirmed integer,matched integer);
+        create index if not exists source_latest on source_runs(source,id);
         create table if not exists news(url text primary key,title text,published text,retrieved text);
         create table if not exists live(id integer primary key,body text);
         create table if not exists decisions(id integer primary key,at real, instrument text, exchange_time real,
