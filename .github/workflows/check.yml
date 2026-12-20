@@ -17,6 +17,7 @@ jobs:
       - run: python -m pytest -q
       - run: python -m ruff check backend tests
       - run: npm --prefix apps/web ci
+      - run: node --test tests/freshness.test.mjs
       - run: npm --prefix apps/web run build
       - run: npm --prefix apps/web audit --audit-level=high
   windows:

@@ -33,6 +33,7 @@ import {
   Report,
   download,
 } from "./ui";
+import { useFeed } from "./use-feed";
 import { Stocks } from "./stocks";
 import { Trades } from "./trades";
 import { Star, ListFilter, ChartNoAxesCombined, History } from "lucide-react";
@@ -69,27 +70,8 @@ const icons = [
   History,
 ];
 export default function Page() {
-  const [feed, updateFeed] = useState<any>(),
-    [liveAI, source] = useState(false);
-  useEffect(() => {
-    let active = true,
-      t: any;
-    async function check() {
-      try {
-        let f = await request("feed");
-        if (active) updateFeed(f);
-      } catch {
-        if (active) updateFeed(null);
-      }
-      if (active) t = setTimeout(check, 1000);
-    }
-    check();
-    return () => {
-      active = false;
-      clearTimeout(t);
-    };
-  }, []);
-
+  const [liveAI, source] = useState(false);
+  const sampled = useFeed();
   const [s, set] = useState<any>(),
     [tab, go] = useState(10),
     [error, err] = useState(""),
@@ -175,6 +157,7 @@ export default function Page() {
         <button onClick={refresh}>Retry</button>
       </main>
     );
+  const feed = offline ? undefined : sampled;
   const center = <Center {...{ s, act, go, pick, seek, feed }} />;
   const cmd = (action: string, extra = {}) =>
     request("control", {
@@ -247,9 +230,9 @@ export default function Page() {
           </button>
           <h1>{tabs[tab]}</h1>
           <span className="tag">PAPER ONLY</span>
-          <span className={s.worker && !offline ? "green" : "red"}>
+          <span className={s.worker && !offline && feed ? "green" : "red"}>
             <Radio size={15} />{" "}
-            {offline
+            {offline || !feed
               ? "Disconnected"
               : s.worker
                 ? "Worker online"
@@ -269,7 +252,13 @@ export default function Page() {
             {offline ? "Disconnected" : feed?.connection || "Unavailable"} ·{" "}
             {offline
               ? "UNAVAILABLE"
-              : feed?.quotes?.[0]?.classification || "LIVE DATA UNAVAILABLE"}
+              : feed?.quotes?.length
+                ? feed.quotes.filter((q) => q.classification === "LIVE")
+                    .length +
+                  " / " +
+                  feed.quotes.length +
+                  " LIVE"
+                : "LIVE DATA UNAVAILABLE"}
           </span>
           <span>
             {feed?.quotes?.[0]?.received && !offline

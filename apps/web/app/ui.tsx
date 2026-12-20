@@ -7,7 +7,11 @@ export const money = (v: number) =>
 export const pct = (n: number) => (n == null ? "—" : n.toFixed(2) + "%");
 export const at = (n: number) =>
   new Date(n * 1000).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
-export async function request(path: string, body?: object) {
+export async function request(
+  path: string,
+  body?: object,
+  signal?: AbortSignal,
+) {
   const r = await fetch(
     api + path,
     body
@@ -16,7 +20,7 @@ export async function request(path: string, body?: object) {
           headers: { "Content-Type": "application/json", "X-Trading": "paper" },
           body: JSON.stringify(body),
         }
-      : {},
+      : { signal, cache: "no-store" },
   );
   const data = await r.json();
   if (!r.ok)

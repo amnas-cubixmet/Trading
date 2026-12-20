@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, SecretStr
 from . import company, evidence, outlook, provider, sources
 from . import store as st
 from .live import stream
+from .technical import indicators
 
 router = APIRouter(prefix="/api/v1/stocks", tags=["Stock research"])
 
@@ -210,7 +211,22 @@ def minutes(key: str):
         bars = [dict(b, time=b["minute"]) for b in w.bars]
         if w.current and not w.current["partial"]:
             bars.append(dict(w.current, time=w.current["minute"]))
-        return dict(session=key + "-live", bars=bars)
+        return dict(
+            session=w.id,
+            bars=bars,
+            indicators=indicators(w.bars),
+            sampledAt=time.time(),
+        )
+
+
+@router.get("/publications")
+def publications(key: str):
+    with stream.lock:
+        item = next((i.copy() for i in stream.universe if i["key"] == key), None)
+    if not item:
+        raise ValueError("Select a subscribed equity")
+    with closing(st.connect()) as db:
+        return evidence.records(db, item, provider.now())
 
 
 class CompanyRequest(BaseModel):

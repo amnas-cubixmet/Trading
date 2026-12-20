@@ -1,7 +1,7 @@
 import { PublicationsView } from "./evidence";
 import { useEffect, useState, useRef } from "react";
 import { Expand, Star } from "lucide-react";
-import type { Stock, Bar, Feed, Fill } from "./stocks.types";
+import type { Stock, Bar, Fill } from "./stocks.types";
 import { Plot } from "./chart";
 import { request, money, pct, at, Stats, Table } from "./ui";
 
@@ -24,14 +24,14 @@ type Frame = {
 const intervals = ["1m", "5m", "15m", "30m", "1h", "1D", "1W", "1M", "Live"];
 export function Instrument({
   a,
-  feed,
+  onLive,
   saved,
   onReplay,
   toggle,
   refresh,
 }: {
   a: Stock;
-  feed?: Feed;
+  onLive: () => void;
   saved: boolean;
   onReplay: (snapshot: Stock | undefined) => void;
   toggle: () => void;
@@ -56,14 +56,10 @@ export function Instrument({
     return () => clearInterval(timer);
   }, [!!cursor]);
   const full = useRef<HTMLElement>(null);
-  const q = feed?.quotes.find((q) => q.key === a.key);
-  const live = q?.classification === "LIVE";
-  const realtime = frame === "Live",
-    daily = frame === "1D";
-  const bars = daily ? a.bars : realtime && !live ? [] : chart?.bars || [];
+  const daily = frame === "1D";
+  const bars = daily ? a.bars : chart?.bars || [];
   useEffect(() => {
-    let disposed = false,
-      t: ReturnType<typeof setTimeout>;
+    let disposed = false;
     setChart(undefined);
     error("");
     seek(0);
@@ -84,17 +80,15 @@ export function Instrument({
       .slice(0, 10);
     async function fetchChart() {
       try {
-        const c: Frame = realtime
-          ? await request("stocks/minutes?key=" + encodeURIComponent(a.key))
-          : await request("monitor", {
-              key: a.key,
-              first,
-              last: a.day,
-              interval: frame,
-            });
+        const c: Frame = await request("monitor", {
+          key: a.key,
+          first,
+          last: a.day,
+          interval: frame,
+        });
         if (!disposed) {
           setChart(c);
-          error(c.bars.length ? "" : "Waiting for a complete live minute");
+          error(c.bars.length ? "" : "DATA UNAVAILABLE");
         }
       } catch (e) {
         if (!disposed) {
@@ -102,16 +96,12 @@ export function Instrument({
           setChart(undefined);
         }
       }
-      if (!disposed && realtime && live) t = setTimeout(fetchChart, 1500);
     }
-    if (realtime && !live)
-      error("DATA UNAVAILABLE · No fresh subscription for this stock");
-    else fetchChart();
+    fetchChart();
     return () => {
       disposed = true;
-      clearTimeout(t);
     };
-  }, [a.session, frame, realtime && live]);
+  }, [a.session, frame]);
   useEffect(() => {
     if (!play) return;
     if (cursor >= bars.length) {
@@ -124,22 +114,13 @@ export function Instrument({
   const visible = cursor ? bars.slice(0, cursor) : bars;
   const last = visible.at(-1);
   const replay = cursor ? chart?.trace?.[cursor - 1] : undefined;
-  const fills: Fill[] = realtime
-    ? (feed?.paper?.fills || [])
-        .filter((f) => f.instrument === a.key)
-        .map((f) => ({
-          ...f,
-          time: Math.floor(Date.parse(String(f.time)) / 60000) * 60,
-        }))
-    : replay
-      ? chart.trace.slice(0, cursor).flatMap((t) => (t.fill ? [t.fill] : []))
-      : [];
-  const price = q && live ? Math.round(q.ltp * 100) : a.last.close;
-  const prev = q && live ? Math.round(q.previous * 100) : a.previous;
-  const info = q && live ? q.daily : a.last;
-  const value = (k: "open" | "high" | "low") =>
-    info ? money(Math.round(info[k] * (live ? 100 : 1))) : "—";
-  const change = q && live ? q.pct : a.change;
+  const fills: Fill[] = replay
+    ? chart.trace.slice(0, cursor).flatMap((t) => (t.fill ? [t.fill] : []))
+    : [];
+  const price = a.last.close,
+    prev = a.previous,
+    change = a.change;
+  const value = (k: "open" | "high" | "low") => money(a.last[k]);
   const disabled = !!cursor;
   return (
     <>
@@ -181,10 +162,7 @@ export function Instrument({
                 ["High", value("high")],
                 ["Low", value("low")],
                 ["Prev close", money(prev)],
-                [
-                  "Volume",
-                  (live ? q.volume : a.last.volume)?.toLocaleString("en-IN"),
-                ],
+                ["Volume", a.last.volume?.toLocaleString("en-IN")],
               ].map(([key, v]) => (
                 <small key={key}>
                   {key} <strong>{v || "—"}</strong>
@@ -192,17 +170,8 @@ export function Instrument({
               ))}
             </div>
             <p className="source">
-              {a.source} ·{" "}
-              {live ? (
-                <span className="green">LIVE · {at(q.ltt)} IST</span>
-              ) : (
-                <>
-                  HISTORICAL CLOSE · {a.day} ·{" "}
-                  {q?.classification || "DISCONNECTED"}
-                </>
-              )}{" "}
-              · received {at(live ? q.received : Date.parse(a.received) / 1000)}{" "}
-              IST
+              {a.source} · HISTORICAL CLOSE · {a.day} · received{" "}
+              {at(Date.parse(a.received) / 1000)} IST
             </p>
           </>
         )}
@@ -215,6 +184,10 @@ export function Instrument({
                 disabled={disabled}
                 className={frame === i ? "active" : ""}
                 onClick={() => {
+                  if (i === "Live") {
+                    onLive();
+                    return;
+                  }
                   if (i !== frame) {
                     setChart(undefined);
                     select(i);
@@ -273,7 +246,7 @@ export function Instrument({
         {last && (
           <div className="legend">
             <span>
-              {realtime ? "LIVE · forming minute" : "HISTORICAL · " + frame} ·{" "}
+              HISTORICAL · {frame} ·{" "}
               {typeof last.time === "number"
                 ? at(last.time) + " IST"
                 : last.time}
@@ -301,7 +274,7 @@ export function Instrument({
             {chart.gaps.length} interval gaps. Replay disabled.
           </p>
         )}
-        {!!last && !daily && !realtime && !chart?.gaps?.length && (
+        {!!last && !daily && !chart?.gaps?.length && (
           <div className="row">
             {cursor ? (
               <>

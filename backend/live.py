@@ -218,6 +218,7 @@ def transact(s, q, bars):
 
 class Window:
     def __init__(self):
+        self.id = uuid.uuid4().hex
         self.bars = []
         self.current = None
         self.evidence = {}
@@ -384,6 +385,9 @@ class Stream:
             quotes = [
                 dict(
                     **(self.quotes.get(a["key"], {}) | a),
+                    window=self.windows[a["key"]].id
+                    if a["key"] in self.windows
+                    else None,
                     classification=self.classification(a),
                 )
                 for a in self.items

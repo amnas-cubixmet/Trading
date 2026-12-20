@@ -129,6 +129,11 @@ export type Stock = Summary & {
 };
 export type Quote = Directory & {
   freshnessMs: number;
+  tick?: number;
+  window?: string;
+  stream: boolean;
+  providerTime: number;
+  depth?: { bid: number; ask: number; bidQty: number; askQty: number }[];
   ltp: number;
   classification: string;
   pct: number;
@@ -170,6 +175,23 @@ export type Decision = {
   evidence: Stock["evidence"];
 };
 export type Feed = {
+  sampledAt: number;
+  transport: {
+    connected: boolean;
+    connectedAt?: number;
+    lastPacket?: number;
+    packets: number;
+    retries: number;
+    duplicates: number;
+    resets: number;
+    failure?: string;
+    received: number;
+    requested: number;
+    calendars: Record<string, string>;
+    segments: Record<string, number>;
+  };
+  decision: string;
+  bars: Bar[];
   version: string;
   armed: boolean;
   connection: string;
@@ -183,7 +205,7 @@ export type Feed = {
     cash: number;
     fees: number;
     realised: number;
-    unrealised: number;
+    unrealised: number | null;
     fresh: boolean;
     equity: number;
     trailing: number;

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Search, ArrowUpRight } from "lucide-react";
+import { LiveWorkspace } from "./live-workspace";
 import { Instrument } from "./instrument";
 import { request, money, pct, Table, at } from "./ui";
 import type { Directory, Summary, Stock, Feed } from "./stocks.types";
@@ -114,8 +115,20 @@ export function Stocks({
     [saved, save] = useState<string[]>([]),
     [rev, update] = useState(0),
     [group, filter] = useState("All");
+  const [mode, setMode] = useState<"history" | "live" | "news">();
+  const [liveKey, focusLive] = useState("");
   const view = tab === 10,
     watch = tab === 12;
+  useEffect(() => {
+    if (
+      view &&
+      !mode &&
+      !pinned &&
+      feed?.quotes.some((q) => q.classification === "LIVE")
+    )
+      setMode("live");
+  }, [mode, view, !!pinned, feed]);
+
   useEffect(() => {
     try {
       save(JSON.parse(localStorage.getItem("watchlist") || "[]"));
@@ -154,7 +167,7 @@ export function Stocks({
   useEffect(() => {
     let active = true;
     error("");
-    if (!selected || !view) return;
+    if (!selected || !view || mode === "live" || mode === "news") return;
     request("stocks/detail?dataset=" + encodeURIComponent(selected.dataset))
       .then((s) => {
         if (active) inspect(s);
@@ -168,9 +181,10 @@ export function Stocks({
     return () => {
       active = false;
     };
-  }, [selected?.dataset, rev, view]);
+  }, [selected?.dataset, rev, view, mode]);
   function choose(k: string) {
     history.replaceState(null, "", "#" + encodeURIComponent(k));
+    setMode("history");
     pick(k);
     go(10);
   }
@@ -204,7 +218,34 @@ export function Stocks({
           {notice}
         </p>
       )}
-      {view && (
+      {view && !pinned && (
+        <div className="frames market-modes">
+          <button
+            className={!mode || mode === "history" ? "active" : ""}
+            onClick={() => setMode("history")}
+          >
+            Session history
+          </button>
+          <button
+            className={mode === "live" ? "active" : ""}
+            onClick={() => {
+              focusLive("");
+              setMode("live");
+            }}
+          >
+            Live only
+          </button>
+        </div>
+      )}
+      {view && mode === "live" && (
+        <LiveWorkspace
+          feed={feed}
+          selected={liveKey}
+          select={focusLive}
+          connect={() => go(4)}
+        />
+      )}
+      {view && (!mode || mode === "history") && (
         <div className={revision ? "workspace" : "welcome"}>
           <div className="directory">
             {!revision && (
@@ -236,10 +277,7 @@ export function Stocks({
                 </div>
                 <div className="stock-list">
                   {rows.map((r) => {
-                    const q = feed?.quotes.find(
-                      (q) => q.key === r.key && q.classification === "LIVE",
-                    );
-                    const delta = q?.pct ?? r.change;
+                    const delta = r.change;
                     return (
                       <button
                         key={r.key}
@@ -249,11 +287,11 @@ export function Stocks({
                         <span>
                           <b>{r.symbol}</b>
                           <small>
-                            {r.exchange} · {q ? "LIVE" : r.day}
+                            {r.exchange} · {r.day}
                           </small>
                         </span>
                         <span>
-                          {money(q ? Math.round(q.ltp * 100) : r.last?.close)}
+                          {money(r.last?.close)}
                           <small className={delta < 0 ? "red" : "green"}>
                             {pct(delta)}
                           </small>
@@ -275,7 +313,10 @@ export function Stocks({
                   key={a.session}
                   onReplay={pin}
                   a={a}
-                  feed={feed}
+                  onLive={() => {
+                    focusLive(a.key);
+                    setMode("live");
+                  }}
                   saved={saved.includes(a.key)}
                   toggle={() => toggle(a.key)}
                   refresh={() => update((n) => n + 1)}

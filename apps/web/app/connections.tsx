@@ -335,6 +335,33 @@ export function Center({ s, act, go, pick, seek, feed }: any) {
             Disconnect
           </button>
         </div>
+        {feed?.transport && (
+          <details>
+            <summary>
+              Stream diagnostics · {feed.transport.received} /{" "}
+              {feed.transport.requested} instruments received
+            </summary>
+            <Stats
+              items={{
+                "Socket opened IST": feed.transport.connectedAt
+                  ? at(feed.transport.connectedAt)
+                  : "—",
+                "Last frame IST": feed.transport.lastPacket
+                  ? at(feed.transport.lastPacket)
+                  : "—",
+                Frames: feed.transport.packets,
+                "Reconnect attempts": feed.transport.retries,
+                "Repeated trade clocks": feed.transport.duplicates,
+                "Warm-up resets after gaps": feed.transport.resets,
+                "Last error": feed.transport.failure || "—",
+              }}
+            />
+            <p>
+              Counts cover this subscription. A socket connection alone cannot
+              qualify a quote for paper execution.
+            </p>
+          </details>
+        )}
         {!q ? (
           <p>DATA UNAVAILABLE · Live paper execution suspended</p>
         ) : (
@@ -344,11 +371,11 @@ export function Center({ s, act, go, pick, seek, feed }: any) {
               rows={feed.quotes.map((a: any) => [
                 a.symbol,
                 a.classification,
-                a.ltp ?? "—",
-                pct(a.pct),
-                a.volume ?? "—",
-                a.depth?.[0]?.bid ?? "—",
-                a.depth?.[0]?.ask ?? "—",
+                a.classification === "LIVE" ? a.ltp : "—",
+                a.classification === "LIVE" ? pct(a.pct) : "—",
+                a.classification === "LIVE" ? (a.volume ?? "—") : "—",
+                a.classification === "LIVE" ? (a.depth?.[0]?.bid ?? "—") : "—",
+                a.classification === "LIVE" ? (a.depth?.[0]?.ask ?? "—") : "—",
                 a.ltt ? at(a.ltt) : "—",
                 a.received ? at(a.received) : "—",
               ])}
@@ -367,7 +394,7 @@ export function Center({ s, act, go, pick, seek, feed }: any) {
                 />
               </>
             )}
-            {q.daily && (
+            {q.classification === "LIVE" && q.daily && (
               <Stats
                 items={{
                   ...q.daily,
@@ -378,7 +405,7 @@ export function Center({ s, act, go, pick, seek, feed }: any) {
                 }}
               />
             )}
-            {q.depth?.length > 0 && (
+            {q.classification === "LIVE" && q.depth?.length > 0 && (
               <Table
                 head="Bid qty|Bid ₹|Ask ₹|Ask qty"
                 rows={q.depth.map((d: any) => [
@@ -389,7 +416,7 @@ export function Center({ s, act, go, pick, seek, feed }: any) {
                 ])}
               />
             )}
-            {feed.bars.length > 0 && (
+            {q.classification === "LIVE" && feed.bars.length > 0 && (
               <>
                 <h3>
                   {q.symbol} · Observed one-minute bars · {q.classification}

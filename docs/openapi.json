@@ -1555,6 +1555,46 @@
         ]
       }
     },
+    "/api/v1/stocks/publications": {
+      "get": {
+        "operationId": "publications_api_v1_stocks_publications_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Publications",
+        "tags": [
+          "Stock research"
+        ]
+      }
+    },
     "/api/v1/stocks/sources": {
       "get": {
         "operationId": "source_list_api_v1_stocks_sources_get",
