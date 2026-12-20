@@ -11,7 +11,10 @@ export function validUntil(f: Feed) {
     .filter((q) => q.classification === "LIVE")
     .map(deadline)
     .filter(Number.isFinite);
-  return Math.min(f.sampledAt * 1000 + maxSnapshotAge, ...times);
+  const proposals = f.ranking
+    .filter((r) => r.eligible && Number.isFinite(r.expires))
+    .map((r) => r.expires! * 1000);
+  return Math.min(f.sampledAt * 1000 + maxSnapshotAge, ...times, ...proposals);
 }
 
 export function guardFeed(f: Feed, now: number): Feed | undefined {
@@ -26,6 +29,7 @@ export function guardFeed(f: Feed, now: number): Feed | undefined {
       q.received >= q.ltt &&
       q.received <= f.sampledAt &&
       q.freshnessMs >= 100 &&
+      q.freshnessMs <= 3000 &&
       now < deadline(q) &&
       Number.isFinite(q.ltp) &&
       q.ltp > 0
@@ -40,7 +44,9 @@ export function guardFeed(f: Feed, now: number): Feed | undefined {
   const ranking = f.ranking.map((r) => {
     const status =
       quotes.find((q) => q.key === r.key)?.classification || "UNAVAILABLE";
-    if (status === "LIVE" && (!blocked || !r.eligible)) return r;
+    const expired =
+      r.eligible && (!Number.isFinite(r.expires) || now >= r.expires! * 1000);
+    if (status === "LIVE" && (!blocked || !r.eligible) && !expired) return r;
     return {
       ...r,
       freshness: status,
@@ -48,7 +54,12 @@ export function guardFeed(f: Feed, now: number): Feed | undefined {
       eligible: false,
       risk: "BLOCKED",
       action: "REJECT",
-      reason: status === "LIVE" ? "UNIVERSE DATA UNAVAILABLE" : status,
+      reason:
+        status !== "LIVE"
+          ? status
+          : blocked
+            ? "UNIVERSE DATA UNAVAILABLE"
+            : "SIGNAL EXPIRED",
       score: null,
     };
   });
@@ -62,7 +73,63 @@ export function guardFeed(f: Feed, now: number): Feed | undefined {
     quotes,
     ranking,
     paper,
-    entryReady: !!f.entryReady && !blocked && ranking.some((r) => r.eligible),
+    entryReady: !!f.entryReady && !blocked && !!ranking[0]?.eligible,
     decision: blocked ? "NO VALID SIGNAL" : f.decision,
+  };
+}
+
+export function liveBreadth(
+  feed: Feed | undefined,
+  exchange: string,
+  profiles: Record<string, string> = {},
+) {
+  // Only use guardFeed output. No persisted price or historical change is joined.
+  const listed =
+    feed?.quotes.filter(
+      (q) =>
+        q.kind === "EQ" &&
+        q.exchange === exchange &&
+        q.key.startsWith(exchange + "_EQ|"),
+    ) || [];
+  const rows = listed
+    .filter(
+      (q) =>
+        q.classification === "LIVE" &&
+        Number.isFinite(q.previous) &&
+        q.previous > 0 &&
+        Number.isFinite(q.ltp) &&
+        q.ltp > 0,
+    )
+    .map((q) => ({
+      key: q.key,
+      symbol: q.symbol,
+      change: 100 * (q.ltp / q.previous - 1),
+      ltp: q.ltp,
+      ltt: q.ltt,
+      received: q.received,
+      sector: profiles[q.key],
+    }))
+    .sort((a, b) => b.change - a.change || a.key.localeCompare(b.key));
+  const up = rows.filter((q) => q.change > 0).length,
+    down = rows.filter((q) => q.change < 0).length;
+  const groups = new Map<string, number[]>();
+  for (const row of rows)
+    if (row.sector)
+      groups.set(row.sector, [...(groups.get(row.sector) || []), row.change]);
+  const sectors = Array.from(groups)
+    .filter(([, v]) => v.length >= 2)
+    .map(([name, v]) => ({
+      name,
+      count: v.length,
+      change: v.reduce((s, n) => s + n, 0) / v.length,
+    }))
+    .sort((a, b) => b.change - a.change);
+  return {
+    rows,
+    requested: listed.length,
+    up,
+    down,
+    flat: rows.length - up - down,
+    sectors,
   };
 }

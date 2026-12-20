@@ -1,3 +1,4 @@
+import { liveBreadth } from "./freshness";
 import { useState } from "react";
 import { Table, pct, at, money } from "./ui";
 import {
@@ -386,9 +387,11 @@ export function Fundamentals({
 
 export function Intraday({
   feed,
+  profiles,
   exchange,
 }: {
   feed?: Feed;
+  profiles: Equity[];
   exchange: string;
 }) {
   const rows =
@@ -404,8 +407,77 @@ export function Intraday({
       )
       .sort((a, b) => b.intraday.score - a.intraday.score) || [];
   const holding = feed?.paper;
+  const breadth = liveBreadth(
+    feed,
+    exchange,
+    Object.fromEntries(
+      profiles
+        .filter((r) => r.financial?.sector)
+        .map((r) => [r.key, r.financial.sector]),
+    ),
+  );
+
   return (
     <section>
+      {breadth.requested > 0 && (
+        <>
+          <h2>Subscription breadth · {exchange}</h2>
+          <p>
+            {breadth.rows.length} of {breadth.requested} subscribed cash
+            equities with fresh prices and previous closes. Coverage is limited
+            to your list.
+          </p>
+          {breadth.rows.length > 0 ? (
+            <>
+              <p>
+                LIVE · Upstox · {breadth.up} advancing · {breadth.down}{" "}
+                declining · {breadth.flat} unchanged
+              </p>
+              <div className="heat">
+                {breadth.rows.map((r) => (
+                  <div
+                    key={r.key}
+                    style={{
+                      background:
+                        r.change === 0
+                          ? "#25354a"
+                          : `rgba(${r.change > 0 ? "11,122,91" : "168,43,65"},${Math.min(0.85, 0.24 + Math.abs(r.change) * 0.17)})`,
+                    }}
+                  >
+                    <b>{r.symbol}</b>
+                    <strong>
+                      {r.change > 0 ? "+" : ""}
+                      {pct(r.change)}
+                    </strong>
+                    <span>{money(Math.round(100 * r.ltp))}</span>
+                    <small>Traded {at(r.ltt)} IST</small>
+                  </div>
+                ))}
+              </div>
+              {!!breadth.sectors.length && (
+                <details>
+                  <summary>Sector moves in this subscription</summary>
+                  <p>
+                    Mean change from previous close with at least two live
+                    members per sector. Sector labels use the latest local
+                    company profiles.
+                  </p>
+                  <Table
+                    head="Sector|Covered|Mean change"
+                    rows={breadth.sectors.map((r) => [
+                      r.name,
+                      r.count,
+                      pct(r.change),
+                    ])}
+                  />
+                </details>
+              )}
+            </>
+          ) : (
+            <p>DATA UNAVAILABLE</p>
+          )}
+        </>
+      )}
       <h2>Intraday momentum · {exchange}</h2>
       {!rows.length ? (
         <p>

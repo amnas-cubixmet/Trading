@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { guardFeed, validUntil } from "../apps/web/app/freshness.ts";
+import {
+  guardFeed,
+  validUntil,
+  liveBreadth,
+} from "../apps/web/app/freshness.ts";
 
 function feed(override = {}) {
   const q = {
@@ -20,8 +24,8 @@ function feed(override = {}) {
     entryReady: true,
     quotes: [q, { ...q, key: "B", freshnessMs: 3000 }],
     ranking: [
-      { key: "A", eligible: true, intraday: { score: 67 } },
-      { key: "B", eligible: true },
+      { key: "A", eligible: true, expires: 100.5, intraday: { score: 67 } },
+      { key: "B", eligible: true, expires: 103 },
     ],
     paper: { symbol: "A", qty: 1, fresh: true, unrealised: 100 },
   };
@@ -90,4 +94,41 @@ test("IST midnight hides previous-day headlines even when refreshed or materiall
   assert.equal(untilMidnight(now - 1), 1);
   assert.deepEqual(verifiedToday(data, now), [article]);
   assert.deepEqual(verifiedToday(data, now + 86400000), []);
+});
+
+test("Proposal expires independently of the quote and the runner up cannot take its place", () => {
+  const source = feed();
+  source.ranking[0].expires = 100.25;
+  const checked = guardFeed(source, 100200);
+  assert.equal(validUntil(checked), 100250);
+  const late = guardFeed(checked, 100250);
+  assert.equal(late.ranking[0].reason, "SIGNAL EXPIRED");
+  assert.equal(late.quotes[0].classification, "LIVE");
+  assert.equal(late.entryReady, false);
+  delete source.ranking[0].expires;
+  assert.equal(guardFeed(source, 100200).entryReady, false);
+});
+
+test("Live breadth omits stale prices, indices, unknown closes and other venues", () => {
+  const source = feed({ exchange: "NSE", previous: 100, ltp: 101 });
+  const [a, b] = source.quotes;
+  source.quotes = [
+    { ...a, key: "NSE_EQ|A" },
+    { ...b, key: "NSE_EQ|B", ltp: 99 },
+    { ...a, key: "NSE_EQ|C", previous: 0 },
+    { ...a, key: "BSE_EQ|D", exchange: "BSE" },
+    { ...a, key: "NSE_INDEX|E", kind: "INDEX" },
+  ];
+  const profiles = { "NSE_EQ|A": "A", "NSE_EQ|B": "A" };
+  const result = liveBreadth(guardFeed(source, 100200), "NSE", profiles);
+  assert.deepEqual(
+    [result.requested, result.up, result.down, result.flat],
+    [3, 1, 1, 0],
+  );
+  assert.equal(result.sectors.length, 1);
+  assert.equal(result.sectors[0].change, 0);
+  const after = liveBreadth(guardFeed(source, 100501), "NSE", profiles);
+  assert.equal(after.rows.length, 1);
+  assert.equal(after.sectors.length, 0);
+  assert.equal(liveBreadth(undefined, "NSE").rows.length, 0);
 });

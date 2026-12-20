@@ -181,7 +181,9 @@ export function Intelligence({
           {tab === 21 && <Experiments item={item} />}
         </div>
       )}
-      {tab === 17 && <Intraday feed={feed} exchange={ex} />}
+      {tab === 17 && (
+        <Intraday feed={feed} exchange={ex} profiles={data?.rows || []} />
+      )}
       {tab === 17 && item && (
         <Momentum item={item} market={data} feed={feed} choose={choose} />
       )}
