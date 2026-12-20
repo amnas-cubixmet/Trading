@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, SecretStr
 
 from . import company, evidence, outlook, provider, sources
 from . import store as st
+from .intel import outcomes
 from .live import stream
 from .technical import indicators
 
@@ -202,6 +203,7 @@ def detail(dataset: str):
         **info,
         feeds=health,
         context=context,
+        outcomes=outcomes.summary(a["key"]),
     )
 
 
@@ -286,6 +288,9 @@ def background(done):
     while not done.wait(15):
         try:
             names = snapshots()
+            now = provider.now()
+            if names and (now.weekday() >= 5 or now.hour < 9 or now.hour >= 16):
+                cycle("automatic-backup", 86400, lambda: st.backup(now.date()))
             for source in provider.SOURCES:
                 if done.is_set():
                     return
@@ -302,6 +307,7 @@ def background(done):
                     86400,
                     lambda: analysis(name)[0]["group"],
                 )
+                cycle("outcomes-" + key, 3600, lambda: outcomes.settle(name))
                 if (
                     key
                     and key.startswith(("NSE_EQ|", "BSE_EQ|"))

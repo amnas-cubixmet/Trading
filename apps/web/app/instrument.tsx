@@ -487,8 +487,42 @@ function Research({ a, refresh }: { a: Stock; refresh: () => void }) {
           {f.n && (
             <p>
               Frozen through {f.trainEnd} · {f.n} later observations · interval
-              coverage {pct(f.coverage)} · median forecast error (MAE){" "}
-              {money(f.mae)} · unchanged-close baseline {money(f.baseline)}.
+              coverage {pct(f.coverage)} · median forecast MAE {money(f.mae)} ·
+              unchanged-close baseline {money(f.baseline)}.
+            </p>
+          )}
+          <h2>Forward record · {a.outcomes.n} settled outlooks</h2>
+          {a.outcomes.n ? (
+            <>
+              <p>
+                Mean absolute error {money(a.outcomes.mae)} · unchanged close{" "}
+                {money(a.outcomes.baseline)} · interval coverage{" "}
+                {pct(a.outcomes.coverage)} · direction{" "}
+                {pct(a.outcomes.accuracy)} across {a.outcomes.calls} non-flat
+                calls.
+              </p>
+              <Table
+                head="Created (IST)|Origin|Median|Interval|Session|Actual close|Error|Covered|Source|Retrieved"
+                rows={a.outcomes.latest.map((o) => [
+                  o.created.slice(0, 19).replace("T", " "),
+                  o.origin,
+                  money(o.median),
+                  money(o.low) + " – " + money(o.high),
+                  o.day,
+                  money(o.actual),
+                  money(o.error),
+                  o.covered ? "Yes" : "No",
+                  o.provider,
+                  o.received,
+                ])}
+              />
+            </>
+          ) : (
+            <p>
+              INSUFFICIENT EVIDENCE · Only outlooks saved before the next
+              session opened count. Refresh the equity and its exchange
+              benchmark after that session closes. The background worker checks
+              for matches hourly.
             </p>
           )}
         </>

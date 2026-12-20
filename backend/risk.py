@@ -1,4 +1,18 @@
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
+
+MAX_DAILY_ENTRIES = 5
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def entry_capacity(fills, day):
+    count = 0
+    for fill in fills:
+        when = datetime.fromisoformat(fill["time"])
+        if when.tzinfo is None or when.astimezone(IST).date() > day:
+            return False
+        if fill["side"] == "Buy" and when.astimezone(IST).date() == day:
+            count += 1
+    return count < MAX_DAILY_ENTRIES
 
 
 def fee(amount, cfg):
@@ -23,6 +37,8 @@ def check(s, bar, prev, price, qty):
         date.fromisoformat(bar["time"][:10]) - date.fromisoformat(prev["time"][:10])
     ).days
     if bar.get("classification") == "LIVE":
+        if not entry_capacity(s["fills"], date.fromisoformat(bar["time"][:10])):
+            return "ENTRY_LIMIT"
         if bar["minute"] - prev["minute"] != 60:
             return "STALE"
     elif bar.get("period"):

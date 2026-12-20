@@ -22,7 +22,7 @@ def export(folder):
                 sql = [
                     row[0]
                     for row in db.execute(
-                        "select sql from sqlite_master where type='table' order by name"
+                        "select sql from sqlite_master where type in ('table','trigger') order by type,name"
                     )
                 ]
             (folder / "schema.sql").write_text(

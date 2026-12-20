@@ -34,6 +34,8 @@ CREATE TABLE news(url text primary key,title text,published text,retrieved text)
 
 CREATE TABLE notes(at real,session text,note text);
 
+CREATE TABLE outcomes(instrument text,origin text,version text,body text,primary key(instrument,origin,version));
+
 CREATE TABLE preferences(id integer primary key,at integer,name text,value integer);
 
 CREATE TABLE research_trials(id integer primary key,at real,kind text,digest text,holding integer,outcome text,body text);
@@ -53,3 +55,11 @@ CREATE TABLE studies(
           id INTEGER PRIMARY KEY, created REAL NOT NULL, started REAL, ended REAL,
           state TEXT NOT NULL, inputs TEXT NOT NULL, origin TEXT NOT NULL,
           output TEXT, problem TEXT);
+
+CREATE TRIGGER frozen_actual before update on outcomes begin select raise(abort,'Frozen outcome'); end;
+
+CREATE TRIGGER frozen_outlook before update on forecasts begin select raise(abort,'Frozen forecast'); end;
+
+CREATE TRIGGER keep_actual before delete on outcomes begin select raise(abort,'Frozen outcome'); end;
+
+CREATE TRIGGER keep_outlook before delete on forecasts begin select raise(abort,'Frozen forecast'); end;

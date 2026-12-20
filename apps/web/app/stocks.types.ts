@@ -98,6 +98,27 @@ export type Stock = Summary & {
     rr: number;
     capital: number;
   };
+  outcomes: {
+    n: number;
+    calls: number;
+    accuracy: number | null;
+    mae: number | null;
+    baseline: number | null;
+    coverage: number | null;
+    latest: {
+      origin: string;
+      created: string;
+      day: string;
+      median: number;
+      low: number;
+      high: number;
+      actual: number;
+      error: number;
+      covered: boolean;
+      provider: string;
+      received: string;
+    }[];
+  };
   forecast: {
     horizon: string;
     reason?: string;

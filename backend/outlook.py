@@ -10,7 +10,7 @@ from .risk import fee, size
 from .selection import analysis
 from .technical import indicators
 
-VERSION = "daily-breakout.2"
+VERSION = "daily-breakout.3"
 
 
 def quantiles(rows, tick):
@@ -58,6 +58,7 @@ def quantiles(rows, tick):
         return result
     result.update(
         reason=None,
+        median=round((c[-1] + q[2] * scale[-1]) / tick) * tick,
         ranges={
             k: [points[i], points[i + 1]]
             for i, k in enumerate(["Bearish", "Neutral", "Bullish"])
