@@ -23,7 +23,7 @@ ACTIONS = frozenset(
 def approved(s):
     return (
         s["config"] == Config(capital=s["config"]["capital"]).model_dump()
-        and s.get("version", VERSION) == VERSION
+        and s.get("version") == VERSION
     )
 
 
@@ -98,6 +98,8 @@ def rank(item, q, bars, evidence, status, s):
 
     if status != "LIVE" or not q:
         return block(status)
+    if type(q.get("tick")) is not int or q["tick"] <= 0:
+        return block("MISSING TICK")
     if not book(q):
         return block("MISSING BOOK")
     d = q["depth"][0]

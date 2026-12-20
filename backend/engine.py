@@ -6,6 +6,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .risk import check, fee, intraday_charges, size
 
+REPLAY_VERSION = "previous-volume.1"
+
 
 class Config(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)

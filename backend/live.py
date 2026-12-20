@@ -130,6 +130,8 @@ def decode(feed, item, packet, ts):
 def transact(s, q, bars):
     """Called under the stream lock and inside the account transaction."""
     buy = not s["qty"]
+    if type(q.get("tick")) is not int or q["tick"] <= 0:
+        return "MISSING TICK"
     if not q.get("depth") or (buy and len(bars) < MIN_BARS):
         return "NO VALID SIGNAL"
     if q.get("key", s["symbol"]) != s["symbol"]:
@@ -179,7 +181,7 @@ def transact(s, q, bars):
         depth=d["askQty" if buy else "bidQty"],
         classification="LIVE",
         exchange=q["exchange"],
-        tick=q.get("tick") or 1,
+        tick=q["tick"],
     )
     submit(s, b, "Buy" if buy else "Sell", reason)
     before = len(s["fills"])
@@ -510,6 +512,7 @@ class Stream:
                         self.universe[0]["key"], Config(capital=capital).model_dump()
                     )
                     s["status"] = "Paper"
+                    s["version"] = VERSION
                 if s["qty"]:
                     if not any(
                         i["key"] == s["symbol"] and self.classification(i) == "LIVE"
@@ -520,7 +523,6 @@ class Stream:
                     raise ValueError(
                         "Need fresh quotes and depth for all cash equities"
                     )
-                s.setdefault("version", VERSION)
                 db.execute("insert or replace into live values(1,?)", (json.dumps(s),))
                 st.save(db, a, "Live paper enabled")
             self.armed = True

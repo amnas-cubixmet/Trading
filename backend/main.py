@@ -18,7 +18,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import kite, provider, stocks
 from . import store as st
-from .engine import Config, report, run
+from .engine import REPLAY_VERSION, Config, report, run
 from .intel import contracts, service
 from .lab import jobs
 from .lab.stress import scenarios
@@ -248,10 +248,16 @@ def apply_command(x: Command):
             proof = db.execute(
                 "select body from archive where id=? and kind='Backtest'", (x.test_id,)
             ).fetchone()
+            tested = json.loads(proof[0]) if proof else {}
+            current = db.execute(
+                "select digest from markets where name=?", (x.symbol,)
+            ).fetchone()
             if (
-                not proof
-                or json.loads(proof[0])["config"] != x.config.model_dump()
-                or json.loads(proof[0])["symbol"] != x.symbol
+                not current
+                or tested.get("replayVersion") != REPLAY_VERSION
+                or tested.get("digest") != current[0]
+                or tested.get("config") != x.config.model_dump()
+                or tested.get("symbol") != x.symbol
             ):
                 raise ValueError("Test this configuration first")
             if s["pending"]:
@@ -377,6 +383,7 @@ def test_strategy(x: Experiment):
             raise ValueError("Insufficient history")
         s = run(x.symbol, cfg, data)
         s.update(compare(x.symbol, cfg, data, x.runs))
+        s["replayVersion"] = REPLAY_VERSION
         s["stress"] = scenarios(s, data, x.runs)
         with st.transaction() as db:
             key = st.archive(db, "Backtest", s)

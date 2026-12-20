@@ -253,6 +253,7 @@ def test_live_stream_to_ledger(lab, monkeypatch):
         stream.update(
             dict(
                 key="a",
+                tick=1,
                 ltt=start + i,
                 received=start + i,
                 volume=100000 + i * 200,

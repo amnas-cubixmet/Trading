@@ -129,6 +129,7 @@ def test_ranked_entry_partial_gap_exit_and_restart(isolated):
                 key=key,
                 exchange="NSE",
                 ltp=px,
+                tick=1,
                 ltt=start + i,
                 received=start + i,
                 volume=100000 + 200 * i,

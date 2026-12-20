@@ -10,7 +10,7 @@ from .risk import fee, size
 from .selection import analysis
 from .technical import indicators
 
-VERSION = "daily-breakout.1"
+VERSION = "daily-breakout.2"
 
 
 def quantiles(rows, tick):
