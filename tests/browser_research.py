@@ -44,10 +44,32 @@ with sync_playwright() as pw:
     expect(page.get_by_role("columnheader", name="Rank correlation")).to_be_visible()
     page.get_by_text("Validation dates, calibration and volatility").click()
     expect(page.get_by_role("columnheader", name="Base Brier")).to_be_visible()
-    click("Compare strategies")
+    with page.expect_response(
+        lambda r: "intelligence/experiments" in r.url and r.request.method == "POST"
+    ) as comparison:
+        click("Compare strategies")
+    trial = comparison.value.json()
+    policy = trial["regimePolicy"]
+    assert not policy["promotion"] and policy["plan"]["trials"]
+    expect(
+        page.get_by_role("heading", name=f"Trial #{trial['id']}", exact=True)
+    ).to_be_visible()
+    page.get_by_text("Strategy selection by market regime").click()
+    group = policy["plan"]["trials"][0]
+    label = group["regime"] + " · " + (group["selected"] or "Abstain")
+    page.get_by_text(label, exact=True).click()
+    expect(page.get_by_role("columnheader", name="Double-fee net")).to_be_visible()
+    page.get_by_text("Strategy selection by market regime").click()
     expect(page.get_by_text("Relative strength", exact=True).first).to_be_visible()
     page.get_by_text("Holdout results by market regime").click()
-    expect(page.get_by_role("columnheader", name="Net at double fees")).to_be_visible()
+    if trial["strategies"][0]["holdout"]["cohorts"]:
+        expect(
+            page.get_by_role("columnheader", name="Net at double fees")
+        ).to_be_visible()
+    else:
+        expect(
+            page.get_by_text("No completed simulated trades", exact=False).first
+        ).to_be_visible()
     click("Research")
     page.locator(".choices button:not(.active):enabled").first.click()
     click("Run study")

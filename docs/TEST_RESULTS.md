@@ -1,13 +1,13 @@
 # Verification record
 
-Checked 20 December 2026, Asia/Kolkata. These results apply to the reviewed branch. [Code check run](https://github.com/amnas-cubixmet/Trading/actions/runs/50635768842) covers application code at 4bb6c6d. The documentation audit adds two tests to that revision. The [earlier record](verification.md) documents the original adapters, publication checks and limitations. No account credentials, market datasets, portfolio files or browser captures are included.
+Checked 20 December 2026, Asia/Kolkata. These results apply to the reviewed branch. [Code check run](https://github.com/amnas-cubixmet/Trading/actions/runs/50635768842) covers application code at 4bb6c6d. The subsequent [documentation audit](https://github.com/amnas-cubixmet/Trading/actions/runs/50636092588) adds two tests. The regime selection study adds three more. Check the pull request for the newest Windows and Linux results. The [earlier record](verification.md) documents the original adapters, publication checks and limitations. No account credentials, market datasets, portfolio files or browser captures are included.
 
 ## Automated checks
 
 | Check | Observed result |
 | --- | --- |
 | Earlier baseline | 75 Python tests and 3 Node tests passed. TypeScript passed. |
-| Python 3.12 | 960 passed locally, including the 800 parameterised scan cases, 25 detector cases and two documentation checks. The optional runtime tests are separate. |
+| Python 3.12 | 963 passed locally, including the 800 parameterised scan cases, 25 detector cases and two documentation checks. The optional runtime tests are separate. |
 | Node 24 | 5 tests passed, covering quote freshness, publication-day rollover, proposal expiry and subscription breadth. |
 | Static checks | Ruff passed for backend, scripts and tests. TypeScript no-emit and the Next.js production build passed. |
 | npm audit | Reported zero known vulnerabilities at the time of the check. This does not certify security. |
@@ -30,6 +30,7 @@ Checked 20 December 2026, Asia/Kolkata. These results apply to the reviewed bran
 | --- | --- |
 | Repeated historical ingestion | A separate local store reproduced the six equity and two benchmark series counts above. The unattended overlap check accepted both 744-session benchmark downloads through 18 December. Isolated tests reject revisions, enforce initial selection and throttle retries. No new trading session was available to observe automated settlement. |
 | Daily comparisons | All nine rules ran with a five-session holding parameter on each of five NSE histories. One history had no closed holdout groups. The view preserves empty evidence. Tests check that changing later observations cannot change earlier regime attribution. |
+| Regime selection | All five NSE names had six validation labels each with a five-session holding parameter. No regime had a unique rule passing both windows. All five trials recorded insufficient evidence. A holdout trade was never forced. The separate selection tests verify final-block exclusion, the tie veto and next-open behaviour. |
 | CPU panel | Five NSE histories aligned to 744 index sessions. With a five-session horizon, validation used 14 and 14 non-overlapping origins, then 28 in the last block. Ridge, XGBoost, LightGBM and the equal ensemble each failed to beat both baselines across all three windows. The 20-session run abstained with fewer than ten held-out origins. No challenger promoted. |
 | FinRL | A seed-31 A2C experiment with 1,024 training steps had only two nonzero fills in each of three held-out cost tests. Marked returns were negative at 10, 20 and 40 bp per side. This is insufficient evidence for selection. |
 | Optional runtimes | Three tests passed in a separate Python 3.12 Linux CPU environment with hub access disabled. Qlib panel equivalence, FinRL environment boundaries and a temporary untrained offline classifier exercised the adapter contracts. No trained checkpoint was used. |

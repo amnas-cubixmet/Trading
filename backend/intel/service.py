@@ -609,6 +609,7 @@ class Trial(BaseModel):
 
 @router.post("/experiments")
 def experiment(x: Trial):
+    from . import regime_policy
     from .experiments import model_check, strategies
 
     checksum, bars = stocks.read(x.dataset)
@@ -623,7 +624,9 @@ def experiment(x: Trial):
             with closing(store.connect()) as db:
                 index, benchmark = index_data(db, last["exchange"], last["time"])
             result = dict(
-                strategies=strategies(bars, x.holding, index), benchmarkSource=benchmark
+                strategies=strategies(bars, x.holding, index),
+                benchmarkSource=benchmark,
+                regimePolicy=regime_policy.study(bars, x.holding, index),
             )
         state = "Evaluated"
     except (ValueError, ImportError, ArithmeticError) as error:

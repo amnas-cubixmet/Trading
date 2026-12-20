@@ -79,3 +79,67 @@ def test_reviews_separate_versions_and_missing_inputs():
     assert output[0]["wins"] == output[0]["losses"] == 1
     assert output[1]["label"].endswith("Unknown volume")
     assert output[2]["averageLoss"] is None
+
+
+def test_rule_selection_uses_only_prior_returns_and_benchmark():
+    from backend.intel import regime_policy
+
+    series = rows()
+    for r in series:
+        r["volume"] *= 1000
+    index = {b["time"]: b["close"] for b in series}
+    trial = regime_policy.study(series, 3, index)
+    assert trial["plan"]["periods"][-1][1] < trial["holdoutStart"]
+    assert trial["plan"]["trials"] and not trial["promotion"]
+    different = series[:256] + [dict(b, close=b["low"]) for b in series[256:]]
+    for r in series[256:]:
+        del index[r["time"]]
+    changed = regime_policy.study(different, 3, index)
+    assert changed["plan"] == trial["plan"]
+    assert changed["benchmarkDigest"] != trial["benchmarkDigest"]
+    assert changed["missingLabels"] == 63 and not changed["holdout"]
+    absent = regime_policy.study(series, 3, {})
+    assert absent["outcome"] == "INSUFFICIENT EVIDENCE" and not absent["plan"]["trials"]
+
+
+def test_rule_selection_requires_both_windows_and_no_tie(monkeypatch):
+    from backend.intel import regime_policy
+
+    w = dict(closed=3, net=203, fees=202, maxDD=2, open=False)
+    assert regime_policy.qualify([w, w])
+    for edit in (dict(closed=2), dict(open=True), dict(net=202), dict(maxDD=10)):
+        assert not regime_policy.qualify([w, dict(w, **edit)])
+    series = rows()
+    index = {b["time"]: b["close"] for b in series}
+    monkeypatch.setattr(regime_policy, "simulate", lambda *_: w)
+    tied = regime_policy.study(series, 3, index)
+    assert tied["plan"]["trials"] and not tied["holdout"]
+    assert all(t["selected"] is None for t in tied["plan"]["trials"])
+
+
+def test_rule_selection_replays_only_matching_holdout_closes(monkeypatch):
+    from backend.intel import regime_policy
+
+    series = rows()
+    for r in series:
+        r["volume"] *= 1000
+    index = {b["time"]: b["close"] for b in series}
+
+    def one_rule(rows, signals, name, holding, start, end, labels=None):
+        if labels is None:
+            assert end <= 256
+            return dict(
+                closed=3,
+                net=301 if name == "Trend" else -50,
+                fees=52,
+                maxDD=1,
+                open=False,
+            )
+        assert start == 256 and not any(signals[:start]) and not signals[-1]
+        return experiments.simulate(rows, signals, name, holding, start, end, labels)
+
+    monkeypatch.setattr(regime_policy, "simulate", one_rule)
+    result = regime_policy.study(series, 1, index)
+    assert set(result["matches"]) == {"Trend"}
+    assert result["holdout"]["closed"] > 0
+    assert result["holdout"]["start"] == series[256]["time"]

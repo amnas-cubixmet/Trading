@@ -57,7 +57,7 @@ Start with [installation](LOCAL_INSTALLATION.md), [tests](TEST_RESULTS.md), [pro
 
 All 202 entries in the owner’s 16 categories are mapped below. **Partial** indicates a narrower capability, with the outstanding part listed. Evidence links at each heading identify the relevant implementation and checks. A missing feature gets no test credit. Research calculations can pass an implementation test even when their investment merit remains unknown.
 
-13 blocked · 35 experimental · 7 implemented · 53 partial · 3 planned · 91 tested. Each entry has a defined evidence boundary. Counts do not measure production readiness.
+13 blocked · 36 experimental · 7 implemented · 53 partial · 2 planned · 91 tested. Each entry has a defined evidence boundary. Counts do not measure production readiness.
 
 ### 01. Live Market Intelligence
 
@@ -180,7 +180,7 @@ All 202 entries in the owner’s 16 categories are mapped below. **Partial** ind
 
 ### 07. Autonomous Trading Opportunity Engine
 
-[selection.py](../backend/selection.py) · [outlook.py](../backend/outlook.py) · [test_stocks.py](../tests/test_stocks.py)
+[regime_policy.py](../backend/intel/regime_policy.py) · [test_attribution.py](../tests/test_attribution.py) · [selection.py](../backend/selection.py) · [outlook.py](../backend/outlook.py) · [test_stocks.py](../tests/test_stocks.py)
 
 | ID | Requirement | Status | Scope and limit |
 | --- | --- | --- | --- |
@@ -188,7 +188,7 @@ All 202 entries in the owner’s 16 categories are mapped below. **Partial** ind
 | 07.02 | Automatic Swing Trading Opportunity Discovery | Partial | Historical continuation and multi-day holds only |
 | 07.03 | Automatic Positional Trading Opportunity Discovery | Partial | Holding trials through 90 sessions only |
 | 07.04 | Multi-Strategy Opportunity Validation | Partial | Daily comparisons cannot qualify a live rule |
-| 07.05 | Market Condition-Based Strategy Selection | Planned | Regime displayed without automatic strategy routing |
+| 07.05 | Market Condition-Based Strategy Selection | Experimental | Historical rule choice frozen before final replay. No live switching or performance evidence |
 | 07.06 | Entry Opportunity Ranking | Tested | Evidence, spread and deterministic tie break |
 | 07.07 | Automatic Opportunity Revalidation | Experimental | Rechecked after evidence retrieval on fresh events |
 | 07.08 | Bullish and Bearish Opportunity Detection | Partial | Both pattern directions, execution long only |

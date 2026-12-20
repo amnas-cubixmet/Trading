@@ -1,3 +1,4 @@
+import { RegimePolicy, type RegimeStudy } from "./regime-policy";
 import { Performance, type Cohort } from "./performance";
 import { PanelStudy } from "./panel-study";
 import { useState } from "react";
@@ -23,6 +24,7 @@ type Metrics = {
   open: boolean;
 };
 type Trial = {
+  regimePolicy?: RegimeStudy;
   benchmarkSource?: { key: string; received: string };
   id: number;
   kind: string;
@@ -182,6 +184,7 @@ export function Experiments({ item }: { item: Equity }) {
                   h.open ? "Yes" : "No",
                 ])}
               />
+              {t.regimePolicy && <RegimePolicy study={t.regimePolicy} />}
               {strategy?.holdout.cohorts && (
                 <details>
                   <summary>Holdout results by market regime</summary>
