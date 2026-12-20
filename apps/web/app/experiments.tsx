@@ -1,3 +1,4 @@
+import { PanelStudy } from "./panel-study";
 import { useState } from "react";
 import { useResource, fmt, type Equity } from "./intel-data";
 import { at, request, Table, money, pct } from "./ui";
@@ -108,6 +109,7 @@ export function Experiments({ item }: { item: Equity }) {
         {pending && <p role="status">Evaluating chronological windows…</p>}
         {(error || issue) && <p role="alert">{error || issue}</p>}
       </section>
+      <PanelStudy item={item} />
       {t && (
         <section>
           <div className="row">

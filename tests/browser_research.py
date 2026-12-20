@@ -39,6 +39,11 @@ with sync_playwright() as pw:
         click("Evaluate models")
     assert response.value.ok
     expect(page.get_by_text("Random forest")).to_be_visible()
+    page.get_by_label("Research horizon").select_option("5")
+    click("Compare stocks")
+    expect(page.get_by_role("columnheader", name="Rank correlation")).to_be_visible()
+    page.get_by_text("Validation dates, calibration and volatility").click()
+    expect(page.get_by_role("columnheader", name="Base Brier")).to_be_visible()
     click("Compare strategies")
     expect(page.get_by_text("Relative strength", exact=True).first).to_be_visible()
     click("Research")

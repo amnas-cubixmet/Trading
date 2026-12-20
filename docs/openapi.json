@@ -629,25 +629,6 @@
         "title": "Run",
         "type": "object"
       },
-      "Study": {
-        "additionalProperties": false,
-        "properties": {
-          "datasets": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 8,
-            "minItems": 1,
-            "title": "Datasets",
-            "type": "array"
-          }
-        },
-        "required": [
-          "datasets"
-        ],
-        "title": "Study",
-        "type": "object"
-      },
       "Subscription": {
         "properties": {
           "keys": {
@@ -743,6 +724,51 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "backend__intel__studies__Study": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Dataset",
+            "type": "string"
+          },
+          "horizon": {
+            "default": 1,
+            "enum": [
+              1,
+              5,
+              20
+            ],
+            "title": "Horizon",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset"
+        ],
+        "title": "Study",
+        "type": "object"
+      },
+      "backend__lab__jobs__Study": {
+        "additionalProperties": false,
+        "properties": {
+          "datasets": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Datasets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "datasets"
+        ],
+        "title": "Study",
         "type": "object"
       }
     }
@@ -1340,6 +1366,83 @@
         ]
       }
     },
+    "/api/v1/intelligence/panel": {
+      "get": {
+        "operationId": "panel_trials_api_v1_intelligence_panel_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "dataset",
+            "required": true,
+            "schema": {
+              "title": "Dataset",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Panel Trials",
+        "tags": [
+          "Quantitative intelligence"
+        ]
+      },
+      "post": {
+        "operationId": "panel_trial_api_v1_intelligence_panel_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/backend__intel__studies__Study"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Panel Trial",
+        "tags": [
+          "Quantitative intelligence"
+        ]
+      }
+    },
     "/api/v1/intelligence/patterns": {
       "get": {
         "operationId": "formations_api_v1_intelligence_patterns_get",
@@ -1820,7 +1923,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Study"
+                "$ref": "#/components/schemas/backend__lab__jobs__Study"
               }
             }
           },

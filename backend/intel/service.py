@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .. import evidence, provider, stocks, store
 from ..lab.agents import quality as history_quality
-from . import patterns, scans, scores
+from . import patterns, scans, scores, studies
 
 router = APIRouter(prefix="/api/v1/intelligence", tags=["Quantitative intelligence"])
 INDEX = {"NSE": "NSE_INDEX|Nifty 50", "BSE": "BSE_INDEX|SENSEX"}
@@ -610,7 +610,7 @@ def recent(dataset: str):
         return [
             dict(id=k, kind=kind, holding=hold, **json.loads(raw))
             for k, kind, hold, raw in db.execute(
-                "select id,kind,holding,body from research_trials where digest=? order by id desc limit 20",
+                "select id,kind,holding,body from research_trials where digest=? and kind!='panel' order by id desc limit 20",
                 (checksum,),
             )
         ]
@@ -711,3 +711,13 @@ def explain(x: Explain):
         reports=reports,
         conclusion="Research only",
     )
+
+
+@router.post("/panel")
+def panel_trial(request: studies.Study):
+    return studies.execute(request)
+
+
+@router.get("/panel")
+def panel_trials(dataset: str):
+    return studies.history(dataset)
