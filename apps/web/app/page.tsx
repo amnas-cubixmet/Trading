@@ -12,6 +12,7 @@ import {
 import { Navigation, tabs } from "./navigation";
 import { Intelligence } from "./intelligence";
 import { Sources } from "./evidence";
+import { Contracts } from "./contracts";
 import { Desk } from "./desk";
 import { Plot } from "./chart";
 import { Center } from "./connections";
@@ -271,6 +272,7 @@ export default function Page() {
             <button onClick={() => go(10)}>Find stocks</button>
           </section>
         )}
+        {tab === 9 && <Contracts />}
         {!s.unavailable && tab === 9 && (
           <Desk
             markets={s.markets}

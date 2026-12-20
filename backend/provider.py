@@ -60,16 +60,20 @@ def get(url, token=None):
         raise ValueError("Provider connection unavailable") from None
 
 
-@lru_cache(4)
-def master(exchange, day):
+def directory_records(exchange):
     if exchange not in ("NSE", "BSE"):
         raise ValueError("Unsupported exchange")
     payload = get(
         f"https://assets.upstox.com/market-quote/instruments/exchange/{exchange}.json.gz"
     ).content
-    records = json.loads(
+    return json.loads(
         gzip.decompress(payload) if payload.startswith(b"\x1f\x8b") else payload
     )
+
+
+@lru_cache(4)
+def master(exchange, day):
+    records = directory_records(exchange)
     return {
         a["instrument_key"]: dict(
             key=a["instrument_key"],

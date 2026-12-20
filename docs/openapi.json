@@ -470,6 +470,48 @@
         "title": "History",
         "type": "object"
       },
+      "Inquiry": {
+        "additionalProperties": false,
+        "properties": {
+          "expiry": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiry"
+          },
+          "strike": {
+            "anyOf": [
+              {
+                "maximum": 1000000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strike"
+          },
+          "underlying": {
+            "maxLength": 80,
+            "minLength": 5,
+            "pattern": "^(NSE|BSE)_(EQ|INDEX)\\|[A-Za-z0-9 .&-]+$",
+            "title": "Underlying",
+            "type": "string"
+          }
+        },
+        "required": [
+          "underlying"
+        ],
+        "title": "Inquiry",
+        "type": "object"
+      },
       "LocalFile": {
         "properties": {
           "csv": {
@@ -1140,6 +1182,45 @@
         "summary": "Refresh Index",
         "tags": [
           "Quantitative intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/contracts": {
+      "post": {
+        "operationId": "monitor_api_v1_intelligence_contracts_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Inquiry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Monitor",
+        "tags": [
+          "Contract research"
         ]
       }
     },
