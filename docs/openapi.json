@@ -14,6 +14,29 @@
         "title": "Auto",
         "type": "object"
       },
+      "BudgetStudy": {
+        "additionalProperties": false,
+        "properties": {
+          "capital": {
+            "maximum": 10000000.0,
+            "minimum": 100.0,
+            "title": "Capital",
+            "type": "integer"
+          },
+          "dataset": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Dataset",
+            "type": "string"
+          }
+        },
+        "required": [
+          "capital",
+          "dataset"
+        ],
+        "title": "BudgetStudy",
+        "type": "object"
+      },
       "Change": {
         "properties": {
           "enabled": {
@@ -349,6 +372,7 @@
         "type": "object"
       },
       "Enable": {
+        "additionalProperties": false,
         "properties": {
           "capital": {
             "maximum": 10000000.0,
@@ -813,6 +837,80 @@
           }
         },
         "summary": "Test Strategy"
+      }
+    },
+    "/api/v1/budget": {
+      "post": {
+        "description": "Read-only live subscription snapshot. No client prices or order parameters.",
+        "operationId": "preview_budget_api_v1_budget_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Enable"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Budget"
+      }
+    },
+    "/api/v1/budget/research": {
+      "post": {
+        "description": "Daily capital sensitivity on a verified local snapshot. No ledger writes.",
+        "operationId": "budget_research_api_v1_budget_research_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BudgetStudy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Budget Research"
       }
     },
     "/api/v1/connect": {

@@ -64,6 +64,8 @@ def check(s, bar, prev, price, qty):
         plan = cash_plan(s, price, qty, tick, venue)
         if plan["netReward"] <= 0:
             return "COSTS"
+        if not adequate_reward(plan):
+            return "LOW NET REWARD"
         opening = s.get("opening", s["equity"])
         if (max(0, opening - s["equity"]) + plan["plannedLoss"]) * 10000 >= opening * c[
             "daily_bp"
@@ -196,7 +198,71 @@ def reconcile_live(s):
         raise ValueError("Live ledger mismatch")
 
 
-POLICY = "cash-guard.2"
+POLICY = "cash-guard.3"
+MIN_REWARD_BP = 12500
+
+
+def adequate_reward(plan):
+    """Fixed 1.25 net reward units per planned loss, before display rounding."""
+    return (
+        plan["plannedLoss"] > 0
+        and plan["netReward"] * 10000 >= MIN_REWARD_BP * plan["plannedLoss"]
+    )
+
+
+def cash_limits(s):
+    """Available paise after the allocation reserve and unspent daily loss cap."""
+    cfg = s["config"]
+    equity = s["equity"]
+    opening = s.get("opening", equity)
+    capacity = equity * cfg["allocation"] // 100
+    reserve = equity - capacity
+    daily = (opening * cfg["daily_bp"] - 1) // 10000 - max(0, opening - equity)
+    return dict(
+        reserve=reserve,
+        deployable=max(0, min(capacity, s["cash"] - reserve)),
+        riskBudget=max(0, min(equity * cfg["risk_bp"] // 10000, daily)),
+    )
+
+
+def buy_price(ask, slip_bp, tick):
+    gross = ask + (ask * slip_bp + 9999) // 10000
+    return (gross + tick - 1) // tick * tick
+
+
+def sell_price(bid, slip_bp, tick):
+    return max(tick, (bid * (10000 - slip_bp)) // 10000 // tick * tick)
+
+
+def break_even(plan, qty, tick, venue, slip_bp):
+    """Least tick-aligned bid covering the debit after adverse fill and sell charges."""
+    # Fee steps need not leave proceeds monotonic. Each iteration skips only
+    # prices that cannot cover even the fees already due at the lower bound.
+    debit = plan["required"]
+    bid = plan["entry"]
+    while True:
+        fill = sell_price(bid, slip_bp, tick)
+        charges = sum(intraday_charges(fill * qty, False, venue).values())
+        if fill * qty >= debit + charges:
+            return bid
+        needed = (debit + charges + qty - 1) // qty
+        fill_ticks = (needed + tick - 1) // tick
+        bid = ((fill_ticks * 10000 + 9999 - slip_bp) // (10000 - slip_bp)) * tick
+
+
+def affordable(cash, price, venue):
+    """Whole shares that can settle the buy, before risk and book constraints."""
+    if price <= 0 or cash < price or venue not in ("NSE", "BSE"):
+        return 0
+    lo, hi = 0, cash // price
+    while lo < hi:
+        q = (lo + hi + 1) // 2
+        value = q * price
+        if value + sum(intraday_charges(value, True, venue).values()) <= cash:
+            lo = q
+        else:
+            hi = q - 1
+    return lo
 
 
 def cash_plan(s, price, qty, tick, venue):
@@ -207,24 +273,24 @@ def cash_plan(s, price, qty, tick, venue):
         ((price * (10000 + cfg["target_bp"]) + 9999) // 10000 + tick - 1) // tick * tick
     )
 
-    def sell(p):
-        slip = (p * cfg["slip_bp"] + 9999) // 10000
-        return max(tick, (p - slip) // tick * tick)
-
-    def charges(p, buy):
-        return sum(intraday_charges(p * qty, buy, venue).values())
-
-    cost = charges(price, True)
-    stopped = sell(stop)
-    exit_cost = charges(stopped, False)
+    stopped = sell_price(stop, cfg["slip_bp"], tick)
+    sold = sell_price(target, cfg["slip_bp"], tick)
+    cost = sum(intraday_charges(price * qty, True, venue).values())
+    exit_cost = sum(intraday_charges(stopped * qty, False, venue).values())
+    target_cost = sum(intraday_charges(sold * qty, False, venue).values())
     loss = (price - stopped) * qty + cost + exit_cost
-    reward = (sell(target) - price) * qty - cost - charges(sell(target), False)
+    reward = (sold - price) * qty - cost - target_cost
     return dict(
         policy=POLICY,
         entry=price,
         initialStop=stop,
         initialTarget=target,
         fees=cost,
+        required=price * qty + cost,
+        reservedExitFees=max(target_cost, exit_cost),
+        targetFill=sold,
+        targetExitFees=target_cost,
+        stopFill=stopped,
         stopExitFees=exit_cost,
         plannedLoss=loss,
         netReward=reward,
@@ -237,14 +303,15 @@ def cash_size(s, price, tick, venue):
     """Largest whole-share long within capital and simulated stop budget."""
     if venue not in ("NSE", "BSE") or price <= tick or price % tick or s["qty"]:
         return 0
+    limits = cash_limits(s)
     lo, hi = 0, size(s, price)
     while lo < hi:
         q = (lo + hi + 1) // 2
         plan = cash_plan(s, price, q, tick, venue)
         if (
             plan["initialStop"] > 0
-            and q * price + plan["fees"] <= s["cash"]
-            and plan["plannedLoss"] * 10000 <= s["equity"] * s["config"]["risk_bp"]
+            and plan["required"] + plan["reservedExitFees"] <= limits["deployable"]
+            and plan["plannedLoss"] <= limits["riskBudget"]
         ):
             lo = q
         else:

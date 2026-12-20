@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 from websockets.sync.client import connect
 
-from . import company, evidence, review, sources
+from . import budget, company, evidence, review, sources
 from . import store as st
 from .engine import Config, account, execute, signal, submit
 from .intel.scores import momentum
@@ -187,7 +187,7 @@ def transact(s, q, bars):
         minute=minute,
         open=mark,
         volume=bars[-1]["volume"] if bars else 0,
-        depth=d["askQty" if buy else "bidQty"],
+        depth=min(d["askQty"], d["bidQty"]) if buy else d["bidQty"],
         classification="LIVE",
         exchange=q["exchange"],
         tick=q["tick"],
@@ -370,7 +370,7 @@ class Stream:
                 self.armed = False
                 self.decision = "REJECT"
 
-    def rankings(self, s):
+    def rankings(self, s, db=None):
         rows = []
         for item in self.universe:
             key = item["key"]
@@ -385,9 +385,26 @@ class Stream:
                     s,
                 )
             )
+            row = rows[-1]
+            if db is not None and row["eligible"]:
+                verdict = evidence.audit(
+                    db,
+                    item,
+                    datetime.fromtimestamp(row["timestamp"], IST),
+                    s.get("requiresNews", False),
+                )
+                row["financialEvidence"] = verdict
+                if not verdict["allowed"]:
+                    row.update(
+                        eligible=False,
+                        risk="BLOCKED",
+                        reason=verdict["reason"],
+                        action="REJECT",
+                    )
         rows.sort(
             key=lambda r: (
                 not r["eligible"],
+                -r.get("budgetScore", 0),
                 -(r["score"] if r["score"] is not None else -1e9),
                 r["key"],
             )
@@ -396,7 +413,7 @@ class Stream:
             r["rank"] = n
         return rows
 
-    def snapshot(self):
+    def snapshot(self, capital=None):
         with self.lock:
             quotes = [
                 dict(
@@ -431,7 +448,54 @@ class Stream:
                     if paper["fresh"]
                     else None
                 )
-            rows = self.rankings(paper if self.armed else None)
+            planner = None
+            with st.transaction() as db:
+                if paper and self.armed:
+                    active, _ = budget.preview_account(
+                        paper, paper["config"]["capital"], self.clock()
+                    )
+                else:
+                    active = None
+                rows = self.rankings(active, db)
+                if capital is not None:
+                    if paper:
+                        reconcile_live(paper)
+                    simulated, scope = budget.preview_account(
+                        paper, capital, self.clock()
+                    )
+                    screened = (
+                        rows
+                        if active and scope == "Account"
+                        else self.rankings(simulated, db)
+                    )
+                    blocked = None
+                    if db.execute("select 1 from state").fetchone():
+                        state = st.read(db)["status"]
+                        if state in ("Running", "Stopped", "Fault"):
+                            blocked = (
+                                "REPLAY RUNNING" if state == "Running" else "HALTED"
+                            )
+                    if paper and paper["qty"]:
+                        blocked = "POSITION LIMIT"
+            if capital is not None:
+                planner = budget.compare(
+                    simulated,
+                    scope,
+                    screened,
+                    self.universe,
+                    self.quotes,
+                    self.connected and self.ready(screened),
+                    self.clock(),
+                    blocked,
+                )
+                if planner["expires"] and self.clock() >= planner["expires"]:
+                    planner.update(
+                        status="STALE",
+                        rows=[],
+                        comparisons=[],
+                        expires=None,
+                        reason=budget.EMPTY,
+                    )
             # The displayed 0–100 statistic has no input to order selection.
             for r in rows:
                 window = self.windows.get(r["key"])
@@ -442,25 +506,6 @@ class Stream:
                     and window.bars[-1]["minute"] == int(r["timestamp"] // 60) * 60 - 60
                 ):
                     r["intraday"] = window.strength
-            if any(r["eligible"] for r in rows):
-                with st.transaction() as db:
-                    for r in rows:
-                        if not r["eligible"]:
-                            continue
-                        item = next(i for i in self.universe if i["key"] == r["key"])
-                        audit = evidence.audit(
-                            db,
-                            item,
-                            datetime.fromtimestamp(r["timestamp"], IST),
-                            paper.get("requiresNews", False),
-                        )
-                        if not audit["allowed"]:
-                            r.update(
-                                eligible=False,
-                                risk="BLOCKED",
-                                reason=audit["reason"],
-                                action="REJECT",
-                            )
             if not self.ready(rows):
                 for r in rows:
                     if r["eligible"]:
@@ -472,6 +517,7 @@ class Stream:
                         )
             return dict(
                 connection=self.info,
+                budget=planner,
                 transport=dict(
                     connected=self.connected,
                     connectedAt=self.connected_at,
@@ -655,24 +701,10 @@ class Stream:
                     day=str(datetime.fromtimestamp(q["ltt"], IST).date()),
                     opening=s["equity"],
                 )
-            rows = self.rankings(s)
+            rows = self.rankings(s, db)
             held = s["qty"] > 0
             row = next(r for r in rows if r["key"] == key)
             item = next(i for i in self.items if i["key"] == key)
-            if row["eligible"]:
-                row["financialEvidence"] = evidence.audit(
-                    db,
-                    item,
-                    datetime.fromtimestamp(q["ltt"], IST),
-                    s.get("requiresNews", False),
-                )
-                if not row["financialEvidence"]["allowed"]:
-                    row.update(
-                        eligible=False,
-                        reason=row["financialEvidence"]["reason"],
-                        action="REJECT",
-                        risk="BLOCKED",
-                    )
             bars = self.windows[key].bars
             if held and s["symbol"] != key:
                 self.record(db, s, row, minute)
@@ -733,6 +765,7 @@ class Stream:
                     "ltp": q["ltp"],
                     "bar": bars[-1] if bars else None,
                     "rank": row["rank"],
+                    "budgetScore": row.get("budgetScore"),
                     "analysis": row["evidence"],
                     "financialEvidence": row.get("financialEvidence"),
                 }

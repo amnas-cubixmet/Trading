@@ -13,10 +13,10 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import kite, provider, stocks
+from . import budget, kite, provider, stocks
 from . import store as st
 from .engine import REPLAY_VERSION, Config, report, run
 from .intel import contracts, service
@@ -343,7 +343,29 @@ def feed():
 
 
 class Enable(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
     capital: int = Field(ge=100, le=10000000)
+
+
+@app.post(prefix + "/budget")
+def preview_budget(x: Enable):
+    """Read-only live subscription snapshot. No client prices or order parameters."""
+    return stream.snapshot(x.capital)
+
+
+class BudgetStudy(Enable):
+    dataset: str = Field(min_length=1, max_length=200)
+
+
+@app.post(prefix + "/budget/research")
+def budget_research(x: BudgetStudy):
+    """Daily capital sensitivity on a verified local snapshot. No ledger writes."""
+    if not compute.acquire(False):
+        raise HTTPException(409, "Research worker busy")
+    try:
+        return budget.historical(x.dataset, x.capital)
+    finally:
+        compute.release()
 
 
 @app.post(prefix + "/enable")

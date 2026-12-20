@@ -4,7 +4,15 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .risk import cash_plan, cash_size, check, fee, intraday_charges, size
+from .risk import (
+    adequate_reward,
+    cash_plan,
+    cash_size,
+    check,
+    fee,
+    intraday_charges,
+    size,
+)
 
 REPLAY_VERSION = "previous-volume.1"
 
@@ -139,6 +147,8 @@ def execute(s, b, prev, base):
         order["plan"] = cash_plan(s, price, qty, tick, b["exchange"])
         if order["plan"]["netReward"] <= 0:
             return finish(s, "Rejected", "COSTS")
+        if not adequate_reward(order["plan"]):
+            return finish(s, "Rejected", "LOW NET REWARD")
     order["history"].append("Risk Approved")
     amount = price * qty
     charges = (
