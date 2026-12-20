@@ -1,24 +1,17 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
 import {
-  Activity,
-  BookOpen,
-  ChartCandlestick,
-  FlaskConical,
-  Database,
-  Wallet,
-  NotebookPen,
   PanelLeft,
   OctagonX,
   Play,
   Pause,
   StepForward,
-  BrainCircuit,
   ShieldCheck,
-  FileChartLine,
   Radio,
-  Microscope,
 } from "lucide-react";
+import { Navigation, tabs } from "./navigation";
+import { Intelligence } from "./intelligence";
+import { Sources } from "./evidence";
 import { Desk } from "./desk";
 import { Plot } from "./chart";
 import { Center } from "./connections";
@@ -36,39 +29,6 @@ import {
 import { useFeed } from "./use-feed";
 import { Stocks } from "./stocks";
 import { Trades } from "./trades";
-import { Star, ListFilter, ChartNoAxesCombined, History } from "lucide-react";
-const tabs = [
-  "Replay",
-  "Strategy lab",
-  "Portfolio",
-  "Reports",
-  "Data center",
-  "Journal",
-  "Local AI",
-  "System",
-  "Learn",
-  "Research",
-  "Stocks",
-  "Opportunities",
-  "Watchlist",
-  "Trades",
-];
-const icons = [
-  ChartCandlestick,
-  FlaskConical,
-  Wallet,
-  FileChartLine,
-  Database,
-  NotebookPen,
-  BrainCircuit,
-  Activity,
-  BookOpen,
-  Microscope,
-  ChartNoAxesCombined,
-  ListFilter,
-  Star,
-  History,
-];
 export default function Page() {
   const [liveAI, source] = useState(false);
   const sampled = useFeed();
@@ -192,37 +152,7 @@ export default function Page() {
   };
   return (
     <div className={small ? "shell small" : "shell"}>
-      <aside>
-        <div className="brand">
-          <Activity size={28} />
-          {!small && (
-            <b>
-              TRADING <em>OS</em>
-            </b>
-          )}
-        </div>
-        <nav>
-          {[10, 11, 12, 13, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => {
-            const t = tabs[i];
-            let Icon = icons[i];
-            return (
-              <button
-                key={t}
-                aria-label={t}
-                title={t}
-                className={
-                  (tab === i ? "active" : "") + (i === 0 ? " secondary" : "")
-                }
-                aria-current={tab === i ? "page" : undefined}
-                onClick={() => go(i)}
-              >
-                <Icon size={18} />
-                {!small && t}
-              </button>
-            );
-          })}
-        </nav>
-      </aside>
+      <Navigation {...{ tab, go, small }} />
       <main>
         <header>
           <button aria-label="Toggle sidebar" onClick={() => collapse(!small)}>
@@ -294,6 +224,41 @@ export default function Page() {
             {...{ tab, go, refresh }}
             feed={offline ? null : feed}
             revision={s.markets?.length || 0}
+          />
+        )}
+        {tab >= 14 && tab <= 21 && (
+          <Intelligence
+            tab={tab}
+            go={go}
+            feed={feed}
+            revision={s.markets?.length || 0}
+          />
+        )}
+        {tab === 22 && (
+          <Sources
+            feed={feed}
+            standalone
+            openStock={async (key) => {
+              if (
+                !s.markets?.length ||
+                !(await request("stocks")).some(
+                  (r: { key: string }) => r.key === key,
+                )
+              ) {
+                const date = (n: number) =>
+                  new Date(Date.now() + 19800000 - n * 86400000)
+                    .toISOString()
+                    .slice(0, 10);
+                await request("history", {
+                  key,
+                  first: date(1095),
+                  last: date(1),
+                });
+                await refresh();
+              }
+              history.replaceState(null, "", "#" + encodeURIComponent(key));
+              go(10);
+            }}
           />
         )}
         {tab === 13 && <Trades feed={offline ? null : feed} go={go} />}

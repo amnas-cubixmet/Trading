@@ -17,6 +17,11 @@ with sync_playwright() as pw:
     page.on("dialog", lambda d: d.accept())
 
     def click(name):
+        if (
+            name in ("Data center", "Local AI", "Journal", "System")
+            and not page.get_by_role("button", name=name, exact=True).count()
+        ):
+            page.get_by_role("button", name="Settings", exact=True).first.click()
         page.get_by_role("button", name=name, exact=True).first.click()
 
     page.goto("http://127.0.0.1:3000")
@@ -119,10 +124,40 @@ with sync_playwright() as pw:
     expect(page.locator(".research")).to_have_count(0)
     click("Finish replay")
     click("1D")
+    click("Advanced Scans")
+    expect(page.get_by_text("794 tested configurations", exact=False)).to_be_visible()
+    page.get_by_label("Scan formula").fill("close > 0 AND NOT (volume < 0)")
+    click("Run scan")
+    expect(page.get_by_text("1 matches · 1 covered")).to_be_visible()
+    with page.expect_download() as download:
+        click("Export private CSV")
+    assert download.value.suggested_filename.startswith("private-scan-")
+    page.get_by_label("Scan name").fill("Covered instruments")
+    click("Save scan")
+    expect(page.get_by_text("Saved on this computer")).to_be_visible()
+    click("Chart Patterns")
+    expect(page.get_by_text("25 detectors", exact=False)).to_be_visible()
+    expect(page.locator(".plot")).to_have_attribute("data-levels", "2")
+    expect(page.locator(".plot")).to_have_attribute("data-aligned", "true")
+    page.locator(".occurrences button").nth(1).click()
+    expect(page.locator(".occurrences button").nth(1)).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    click("Stock AI")
+    click("മലയാളം")
+    expect(page.get_by_text("പുതിയ പ്രവേശനം")).to_be_visible()
+    click("Momentum")
+    page.get_by_label("Lookback").select_option("63")
+    expect(page.get_by_text("Score breakdown", exact=False)).to_be_visible()
+    click("Fundamentals")
+    expect(page.get_by_text("Annual quality", exact=True)).to_be_visible()
+    click("Strategies")
+    click("Compare strategies")
+    expect(page.get_by_text("Trial #", exact=False)).to_be_visible()
     click("Opportunities")
     click("Watchlist")
     expect(page.locator("tr").filter(has_text="RELIANCE")).to_be_visible()
-    click("Trades")
+    click("Paper Trades")
     click("Replay")
     click("Step")
     expect(page.get_by_text("101 / 249", exact=False)).to_be_visible()
@@ -158,10 +193,20 @@ with sync_playwright() as pw:
         "Stocks",
         "Opportunities",
         "Watchlist",
-        "Trades",
+        "Paper Trades",
+        "News",
+        "Stock AI",
+        "Advanced Scans",
+        "Chart Patterns",
+        "Momentum",
+        "Fundamentals",
+        "Sectors",
+        "Industries",
+        "Strategies",
     ]:
         click(tab)
         expect(page.locator("h1")).to_have_text(tab)
+        page.wait_for_timeout(400)
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), tab
     assert not errors, errors
     b.close()
