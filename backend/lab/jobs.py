@@ -8,7 +8,7 @@ import time
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from .. import store
+from .. import review, store
 from ..market import features
 from ..research import Ollama
 from .agents import registry, research
@@ -119,6 +119,13 @@ def collect(db):
 
 def process():
     with store.transaction() as db:
+        if (
+            db.execute("SELECT count(*) FROM studies WHERE state='queued'").fetchone()[
+                0
+            ]
+            < 8
+        ):
+            review.follow_up(db)
         collect(db)
         job = db.execute(
             "SELECT id,inputs FROM studies WHERE state='queued' ORDER BY id LIMIT 1"
@@ -200,7 +207,8 @@ def dashboard():
 def detail(key: int):
     with store.transaction() as db:
         row = db.execute(
-            "SELECT state,inputs,output,problem FROM studies WHERE id=?", (key,)
+            "SELECT state,inputs,output,problem,(SELECT detail FROM cycles WHERE name='panel-'||studies.id) FROM studies WHERE id=?",
+            (key,),
         ).fetchone()
     if not row:
         raise HTTPException(404, "Unknown study")
@@ -210,6 +218,7 @@ def detail(key: int):
         inputs=json.loads(row[1]),
         result=json.loads(row[2]) if row[2] else None,
         problem=row[3],
+        panel=json.loads(row[4]) if row[4] else None,
     )
 
 
@@ -229,12 +238,14 @@ def panel(key: int, x: Panel):
     try:
         client = Ollama()
         try:
-            for name in dict.fromkeys(x.models):
+            for index, name in enumerate(dict.fromkeys(x.models)):
+                role = ["Evidence summary", "Counterargument", "Data quality"][index]
                 started = time.monotonic()
                 try:
                     review = client.review(
                         name,
                         dict(
+                            role=role,
                             instrument=study["inputs"][0]["instrument"],
                             through=study["inputs"][0]["through"],
                             evidence=r["statistics"],
@@ -242,19 +253,89 @@ def panel(key: int, x: Panel):
                             strategy=r["discovery"]["candidates"][0],
                         ),
                     )
+                    try:
+                        audit = client.audit(name, r["indicators"])
+                    except Exception:
+                        audit = None
                     reports.append(
                         dict(
+                            audit=audit,
                             model=name,
+                            role=role,
+                            usage=client.usage,
+                            structure="Accepted",
                             **review.model_dump(),
                             seconds=time.monotonic() - started,
                         )
                     )
                 except Exception:
+                    try:
+                        audit = client.audit(name, r["indicators"])
+                    except Exception:
+                        audit = None
                     reports.append(
-                        dict(model=name, problem="Unavailable or invalid output")
+                        dict(
+                            audit=audit,
+                            model=name,
+                            role=role,
+                            seconds=time.monotonic() - started,
+                            structure="Rejected",
+                            problem="Unavailable or invalid output",
+                        )
                     )
         finally:
             client.client.close()
     finally:
         advisors.release()
-    return dict(study=key, timestamp=time.time(), reports=reports)
+    facts = study["inputs"][0]
+    return dict(
+        study=key,
+        timestamp=time.time(),
+        reports=reports,
+        instrument=facts["instrument"],
+        source=facts["provider"],
+        asof=facts["through"],
+        freshness="HISTORICAL",
+        evidence=r["statistics"],
+        strategy=r["discovery"]["candidates"][0],
+        risk=r["assessment"]["issues"],
+        uncertainty="Unverified model interpretation. No forward performance inferred.",
+        conclusion="NO VALID SIGNAL"
+        if r["assessment"]["issues"]
+        or not all(x.get("audit") and x["audit"]["matched"] == 3 for x in reports)
+        else "Research only",
+    )
+
+
+def local_panels(done):
+    """Automatic studies only. Model failure cannot block a quote, order or study."""
+    while not done.wait(10):
+        try:
+            with store.transaction() as db:
+                row = db.execute("""select id from studies where state='complete' and origin in ('automatic','post-trade')
+                    and (select auto from lab_options where id=1)=1 and not exists
+                    (select 1 from cycles where name='panel-'||studies.id) order by id desc limit 1""").fetchone()
+            if not row:
+                continue
+            client = Ollama()
+            try:
+                models = client.models()[:3]
+            finally:
+                client.client.close()
+            if not models:
+                done.wait(50)
+                continue
+            result = panel(row[0], Panel(models=models))
+            if done.is_set():
+                return
+            with store.transaction() as db:
+                db.execute(
+                    "insert or ignore into cycles values(?,?,?)",
+                    (
+                        "panel-" + str(row[0]),
+                        time.time(),
+                        json.dumps(result, allow_nan=False),
+                    ),
+                )
+        except Exception:
+            done.wait(50)

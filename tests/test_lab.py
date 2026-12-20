@@ -249,10 +249,12 @@ def test_live_stream_to_ledger(lab, monkeypatch):
     start = int(datetime(2026, 12, 18, 10, 0, tzinfo=IST).timestamp())
 
     def push(i):
+        stream.clock = lambda: start + i
         price = 100 + i // 60 * 0.05
         stream.update(
             dict(
                 key="a",
+                tick=1,
                 ltt=start + i,
                 received=start + i,
                 volume=100000 + i * 200,
@@ -267,6 +269,10 @@ def test_live_stream_to_ledger(lab, monkeypatch):
     for i in range(0, 36 * 60 + 1, 2):
         push(i)
     assert len(stream.bars) == 35
+    result = stream.snapshot()["ranking"][0]
+    assert (
+        0 <= result["intraday"]["score"] <= 100 and result["intraday"]["weight"] == 80
+    )
     stream.arm(10000)
     push(2162)
     push(2162)
@@ -303,3 +309,23 @@ def test_exported_contracts(tmp_path):
         assert (Path("docs") / name).read_text(encoding="utf-8") == (
             tmp_path / name
         ).read_text(encoding="utf-8")
+
+
+def test_historical_correlations_and_drawdowns():
+    sets = {"a": history(), "b": history("b"), "c": history("c", frequency=4)}
+    for row in sets["b"]:
+        row["close"] = 500
+    a = allocation(sets)
+    assert len(a["pairs"]) == 3
+    assert a["pairs"][0]["train"] is None
+    assert a["pairs"][0]["holdout"] is None
+    assert a["pairs"][1]["train"] is not None
+    assert 0 <= a["equal"]["drawdown"] <= 100 and a["equal"]["sharpe"] is not None
+    sets["a"][-1]["close"] *= 2
+    b = allocation(sets)
+    assert a["weights"] == b["weights"]
+    assert a["pairs"][1]["train"] == b["pairs"][1]["train"]
+    assert a["pairs"][1]["holdout"] != b["pairs"][1]["holdout"]
+    sets["a"][-1]["close"] = 0
+    with pytest.raises(ValueError):
+        allocation(sets)

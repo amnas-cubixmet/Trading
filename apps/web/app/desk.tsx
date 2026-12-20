@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
+import { Allocation } from "./allocation";
 import { Microscope, Layers, Clock3 } from "lucide-react";
 type Market = { symbol: string; count: number; source: string };
 type Props = {
@@ -221,6 +222,28 @@ export function Desk({ markets, current, api, Table, Stats }: Props) {
                 num(m.lastEstimateBP),
               ])}
             />
+            {r.calibration && (
+              <details>
+                <summary>Direction calibration · logistic regression</summary>
+                <p>
+                  {r.calibration.n} chronological tests. Brier score{" "}
+                  {r.calibration.brier.toFixed(4)} versus{" "}
+                  {r.calibration.baseline.toFixed(4)} for the past up-session
+                  rate. Lower is better. These grouped historical observations
+                  do not estimate trade profitability.
+                </p>
+                <Table
+                  head="Observations|Mean model estimate|Observed up sessions"
+                  rows={r.calibration.bins.map(
+                    (r: { n: number; estimate: number; observed: number }) => [
+                      r.n,
+                      pct(r.estimate),
+                      pct(r.observed),
+                    ],
+                  )}
+                />
+              </details>
+            )}
             <Stats
               items={{
                 "Annualised volatility": pct(r.statistics.annualVolPct),
@@ -270,33 +293,7 @@ export function Desk({ markets, current, api, Table, Stats }: Props) {
               <p>No candidate met the minimum trade count.</p>
             )}
           </section>
-          {p && (
-            <section>
-              <h2>Minimum variance · research weights</h2>
-              <p>
-                Training through {p.trainThrough}. The last {p.testSessions}{" "}
-                common sessions compare daily rebalancing before trading costs.
-              </p>
-              {Object.entries(p.weights).map(([name, value]: any) => (
-                <div key={name} className="weight">
-                  <b>{name}</b>
-                  <progress value={value} max={100} />
-                  <span>{pct(value)}</span>
-                </div>
-              ))}
-              <Table
-                head="Allocation|Annualised volatility|Cumulative return"
-                rows={[
-                  [
-                    "Minimum variance",
-                    pct(p.optimised.volatility),
-                    pct(p.optimised.total),
-                  ],
-                  ["Equal weight", pct(p.equal.volatility), pct(p.equal.total)],
-                ]}
-              />
-            </section>
-          )}
+          {p && <Allocation result={p} />}
           <section>
             <div className="row">
               <h2>Local model review</h2>
@@ -315,8 +312,11 @@ export function Desk({ markets, current, api, Table, Stats }: Props) {
               </button>
             </div>
             <p>
-              Select up to three installed Ollama models. Commentary stays
-              outside execution.
+              Automatic studies can run the first three available local models.
+              The extraction check compares regime, momentum direction and
+              relative volume with computed evidence. It does not grade all
+              commentary. Select up to three installed Ollama models. Commentary
+              stays outside execution.
             </p>
             <div className="row">
               {models.map((m) => (
@@ -350,13 +350,32 @@ export function Desk({ markets, current, api, Table, Stats }: Props) {
                 </button>
               )}
             </div>
-            {panel?.reports.map((m: any) => (
+            {(panel || study?.panel) && (
+              <p>
+                {(panel || study.panel).instrument} ·{" "}
+                {(panel || study.panel).source} · {(panel || study.panel).asof}{" "}
+                · HISTORICAL · {(panel || study.panel).conclusion}.{" "}
+                {(panel || study.panel).uncertainty}
+              </p>
+            )}
+            {(panel || study?.panel)?.reports.map((m: any) => (
               <article key={m.model}>
                 <b>
-                  {m.model} · {date(panel.timestamp)} IST
+                  {m.model} · {m.role} ·{" "}
+                  {date((panel || study.panel).timestamp)} IST
                 </b>
                 <p>{m.problem || m.observation}</p>
                 <p>{m.limitation}</p>
+                <small>
+                  {m.structure} · {num(m.seconds)} s · {m.usage?.tokens ?? "—"}{" "}
+                  generated tokens ·{" "}
+                  {m.audit
+                    ? m.audit.matched +
+                      " / " +
+                      m.audit.checked +
+                      " facts matched"
+                    : "extraction check unavailable"}
+                </small>
               </article>
             ))}
           </section>

@@ -88,10 +88,38 @@ def boot():
         create table if not exists audit(at real,session text,event text,bar integer);
         create table if not exists archive(id integer primary key,at real,kind text,body text);
         create table if not exists notes(at real,session text,note text);
+        create table if not exists preferences(id integer primary key,at integer,name text,value integer);
+        create table if not exists bulletins(id integer primary key,source text,url text,title text,summary text,published text,retrieved text,code text,ref text,updated text,fingerprint text,verdict text,reason text,unique(source,url,published,fingerprint,code,updated));
+        create index if not exists bulletin_dates on bulletins(published,retrieved);
+        create index if not exists bulletin_conflicts on bulletins(verdict,retrieved,url);
+        create index if not exists bulletin_urls on bulletins(url,verdict,retrieved);
+        create index if not exists bulletin_fingerprints on bulletins(source,fingerprint);
+        create table if not exists bulletin_issuers(bulletin integer primary key references bulletins(id),
+            isin text not null, directory text not null, checked text not null);
+        create table if not exists source_runs(id integer primary key,source text,at text,status text,
+            received integer,confirmed integer,matched integer);
+        create index if not exists source_latest on source_runs(source,id);
         create table if not exists news(url text primary key,title text,published text,retrieved text);
         create table if not exists live(id integer primary key,body text);
         create table if not exists decisions(id integer primary key,at real, instrument text, exchange_time real,
             outcome text, equity integer, cash integer, qty integer, fees integer, drawdown real, order_id integer);
+        create table if not exists evidence(id integer primary key,body text);
+        create table if not exists reviews(id integer primary key,day text,body text);
+        create table if not exists company(instrument text,part text,retrieved text,body text,primary key(instrument,part,retrieved));
+        create table if not exists forecasts(digest text,version text,body text,primary key(digest,version));
+        create table if not exists outcomes(instrument text,origin text,version text,body text,primary key(instrument,origin,version));
+        create trigger if not exists frozen_outlook before update on forecasts begin select raise(abort,'Frozen forecast'); end;
+        create trigger if not exists keep_outlook before delete on forecasts begin select raise(abort,'Frozen forecast'); end;
+        create trigger if not exists frozen_actual before update on outcomes begin select raise(abort,'Frozen outcome'); end;
+        create trigger if not exists keep_actual before delete on outcomes begin select raise(abort,'Frozen outcome'); end;
+        create table if not exists cycles(name text primary key,at real,detail text);
+        create table if not exists daily(day text primary key,body text);
+        create table if not exists benchmarks(instrument text,received text,digest text,body text,primary key(instrument,received));
+        create table if not exists custom_scans(key text primary key,name text,formula text,created real);
+        create table if not exists research_trials(id integer primary key,at real,kind text,digest text,holding integer,outcome text,body text);
+        create table if not exists scan_inputs(digest text primary key,body text);
+        create table if not exists scan_runs(id integer primary key,rule text,exchange text,at real,day text,formula text,matches integer,covered integer,manifest text);
+        create index if not exists run_rule on scan_runs(exchange,rule,id);
         pragma user_version=1;
         """)
     finally:
@@ -157,16 +185,26 @@ def archive(db, kind, s):
     ).lastrowid
 
 
-def backup():
+def backup(day=None):
     path = ROOT / "backups"
     path.mkdir(exist_ok=True)
+    target = path / (
+        f"automatic-{day.weekday()}.db" if day else f"snapshot-{time.time_ns()}.db"
+    )
+    staging = path / (uuid.uuid4().hex + ".tmp")
     src = connect()
-    dst = sqlite3.connect(path / f"snapshot-{time.time_ns()}.db")
+    dst = sqlite3.connect(staging)
     try:
-        src.backup(dst)
+        src.backup(dst, pages=256)
+        if dst.execute("pragma quick_check").fetchall() != [("ok",)]:
+            raise ValueError("Backup integrity check failed")
+        dst.close()
+        staging.replace(target)
+        return target.name
     finally:
         src.close()
         dst.close()
+        staging.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

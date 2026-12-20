@@ -21,3 +21,45 @@ Base URL http://127.0.0.1:8000/api/v1. Interactive schemas at http://127.0.0.1:8
 The system WebSocket at ws://127.0.0.1:8000/ws/system broadcasts version, worker health, fault status and paper-only mode approximately every 550 ms. Clients fetch REST snapshots after changes. It cannot submit orders. Instrument quote timestamps use epoch seconds. Monitor chart timestamps are epoch seconds or daily ISO labels. Stored receipts are ISO 8601 with UTC offset. Monetary ledger fields use paise unless labelled otherwise. Percentages use percentage points.
 
 Validation errors generally return HTTP 422, a forbidden browser request 403, missing resources 404, conflicting operations 409 and unavailable model services 503. A research computation failure is reported in the job state after submission. Never derive connection health from a cached response.
+
+## Stock terminal additions
+
+| Request | Contract |
+| --- | --- |
+| GET /stocks | Newest verified snapshot per instrument. Historical group and seven check results. Damaged snapshots have no score or price. |
+| GET /stocks/detail?dataset= | Exact local dataset name. Returns daily series, context, price plan, forecast version and validation, evidence buckets and financial statement history. This is full-history research, outside strategy replay. |
+| GET /stocks/minutes?key= | Current subscribed equity only, exchange epoch seconds and integer paise. Returns the window identifier in session, sampledAt, bars and indicators on completed minutes. Unavailable without valid live status. |
+| GET /stocks/publications?key= | Published evidence for a subscribed equity resolved from the active directory. Works without loading a historical chart. Includes date, today, archive and excluded. |
+| POST /monitor | The 1m and 5m cash responses additionally carry a separate chronological paper trace on complete regular sessions. A gap or absent tick withholds that trace. |
+| GET /stocks/timeline?before= | Descending page of up to 100 decision IDs strictly below the cursor plus latest 50 trade reviews and 30 closing-day summaries. |
+| GET /stocks/sources | Approved endpoints, source switches, precision, interpretation boundaries, counts, preferences, roles, publication buckets and health. Each public source’s last attempt includes the receipt time, result, RSS item count, accepted primary records and directory matches before display deduplication. |
+| POST /stocks/sources | source and enabled update one named news or company adapter. Fixed URLs and domain trust remain code-reviewed. |
+| POST /stocks/clock | key and milliseconds, an integer from 100 to 3000. Only while disarmed. Restarts the instrument warm-up. |
+| POST /stocks/company | dataset and a request-scoped Analytics token. Only issuer-bound read requests. Returns per-endpoint status, including permission failures. |
+
+The /feed result adds ranking, entryReady, version, events and paper freshness. A precheck is advisory. An executed simulation has a persisted order ID, risk decision and fill. The news body is never a command input. Changes to preferences are append-only in SQLite. See [terminal methodology](terminal.md) for timing, units and evidence policy.
+
+
+## Feed observation contract
+
+The `GET /feed` response carries the server epoch in seconds as `sampledAt`. The `transport` object separates socket connectivity from requested and received instruments. It gives the current socket start, last frame receipt, subscription packet and retry counts, repeated trade timestamps, continuity resets, last sanitised failure, open calendar dates and provider segment status. The counts reset on explicit disconnect. A successful socket alone cannot establish a current price.
+
+Each quote has a maximum age in milliseconds. Trade time is `ltt`, provider tick time is `providerTime`, and local receipt is `received`, all in epoch seconds. Only a streaming quote classified LIVE may populate the live panel. Minute responses must also match the active quote’s opaque window ID. Status records without a quote can omit price and time fields.
+
+An issuer-bound BSE release can include the exchange code, ISIN, directory URL and check time. A publication is eligible for cross-venue evidence only after that check time. A stored order reference also contains the content fingerprint. These fields describe provenance, never execution authority.
+
+## Stock intelligence
+
+These endpoints use the /api/v1/intelligence prefix and existing loopback origin and mutation guards. See [OpenAPI](openapi.json) for accepted request bodies. Error responses carry a detail message. No route in this group arms a live account.
+
+| Method and suffix | Responsibility |
+| --- | --- |
+| GET /intelligence under /api/v1 | Venue snapshot, covered and skipped names, common final date, score components, breadth and rotation. Lookbacks 5, 21, 63, 126 and 252. |
+| POST /benchmark | Fetch a read-only Upstox benchmark by exchange. |
+| GET /patterns and /validation | Geometry events and forward diagnostics by immutable dataset name. |
+| GET /scans | Per-venue registry, required fields and latest coverage and counts. |
+| POST /scans/save and /scans/run | Validate a bounded expression and store or evaluate it. |
+| GET /scans/archive/{run_id} | Check the original input digest and reproduce counts and matches. |
+| POST and GET /experiments | Evaluate strategies or models and retrieve recent trials per historical digest. |
+| POST /explain | Route a limited set of metrics through local model roles and extraction checks. |
+| POST /contracts | Read-only historical chain slice. Supply underlying and optionally expiry and a strike in integer paise. The instrument keys must come from the active provider directory. |

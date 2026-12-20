@@ -6,7 +6,7 @@ import numpy as np
 
 from ..technical import indicators
 from .discovery import experiment
-from .models import evaluate
+from .models import calibration, evaluate
 from .portfolio import allocation
 
 
@@ -52,7 +52,10 @@ SKILLS = {
 
 
 def registry():
-    return [dict(id=k, agent=v[0], version=1) for k, v in SKILLS.items()]
+    return [
+        dict(id=k, agent=v[0], version=2 if k == "portfolio" else 1)
+        for k, v in SKILLS.items()
+    ]
 
 
 def research(sets):
@@ -66,6 +69,7 @@ def research(sets):
         start = time.perf_counter()
         result[k] = fn(sets if k == "portfolio" else primary)
         result["timing"][k] = round(1000 * (time.perf_counter() - start), 2)
+    result["calibration"] = calibration(primary)
     q = result["quality"]
     h = result["discovery"]["holdout"]
     issues = []

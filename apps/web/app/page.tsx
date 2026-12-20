@@ -1,792 +1,40 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
 import {
-  Activity,
-  BookOpen,
-  ChartCandlestick,
-  FlaskConical,
-  Database,
-  Wallet,
-  NotebookPen,
   PanelLeft,
   OctagonX,
   Play,
   Pause,
   StepForward,
-  BrainCircuit,
   ShieldCheck,
-  FileChartLine,
   Radio,
-  Microscope,
 } from "lucide-react";
+import { Navigation, tabs } from "./navigation";
+import { Intelligence } from "./intelligence";
+import { Sources } from "./evidence";
+import { Contracts } from "./contracts";
 import { Desk } from "./desk";
 import { Plot } from "./chart";
-const api = "http://127.0.0.1:8000/api/v1/";
-const tabs = [
-  "Terminal",
-  "Strategy lab",
-  "Portfolio",
-  "Reports",
-  "Data center",
-  "Journal",
-  "Local AI",
-  "System",
-  "Learn",
-  "Research",
-];
-const icons = [
-  ChartCandlestick,
-  FlaskConical,
-  Wallet,
-  FileChartLine,
-  Database,
-  NotebookPen,
-  BrainCircuit,
-  Activity,
-  BookOpen,
-  Microscope,
-];
-const money = (v: number) =>
-  v == null
-    ? "—"
-    : (v / 100).toLocaleString("en-IN", { style: "currency", currency: "INR" });
-const pct = (n: number) => (n == null ? "—" : n.toFixed(2) + "%");
-const at = (n: number) =>
-  new Date(n * 1000).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
-async function request(path: string, body?: object) {
-  const r = await fetch(
-    api + path,
-    body
-      ? {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-Trading": "paper" },
-          body: JSON.stringify(body),
-        }
-      : {},
-  );
-  const data = await r.json();
-  if (!r.ok)
-    throw Error(
-      typeof data.detail === "string"
-        ? data.detail
-        : data.detail?.[0]?.msg || "Request failed",
-    );
-  return data;
-}
-function Table({ head, rows }: { head: string; rows: any[][] }) {
-  return (
-    <div className="scroll">
-      <table>
-        <thead>
-          <tr>
-            {head.split("|").map((x) => (
-              <th key={x}>{x}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={i}>
-              {r.map((v, j) => (
-                <td key={j}>{v}</td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {!rows.length && <p>No records yet.</p>}
-    </div>
-  );
-}
-function download(name: string, text: string) {
-  const el = document.createElement("a");
-  el.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
-  el.download = name;
-  el.click();
-  setTimeout(() => URL.revokeObjectURL(el.href), 1000);
-}
-function Stats({ items }: { items: Record<string, any> }) {
-  return (
-    <div className="stats">
-      {Object.entries(items).map(([k, v]) => (
-        <div key={k}>
-          <small>{k}</small>
-          <strong>{v}</strong>
-        </div>
-      ))}
-    </div>
-  );
-}
-function Ledger({ s }: { s: any }) {
-  return (
-    <>
-      <section>
-        <h2>Fill ledger</h2>
-        <Table
-          head="Order|Session date|Side|Shares|Price|Fees|Trigger"
-          rows={s.fills
-            .slice()
-            .reverse()
-            .map((f: any) => [
-              f.id,
-              f.time,
-              f.side,
-              f.qty,
-              money(f.price),
-              money(f.fee),
-              f.reason,
-            ])}
-        />
-      </section>
-      <section>
-        <h2>Order history</h2>
-        <Table
-          head="ID|Signal date|Side|Limit|Status|Risk|Reason|Transitions"
-          rows={s.orders
-            .slice()
-            .reverse()
-            .map((o: any) => [
-              o.id,
-              o.time,
-              o.side,
-              o.limit ? money(o.limit) : "Market",
-              o.status,
-              o.risk || "—",
-              o.reason,
-              o.history.join(" → "),
-            ])}
-        />
-      </section>
-    </>
-  );
-}
-function Report({ s }: { s: any }) {
-  const r = s.report,
-    m = s.simulation;
-  return (
-    <>
-      <section>
-        <div className="row">
-          <h2>
-            {s.symbol} · {s.config.strategy} ·{" "}
-            {s.comparison ? "Historical test" : "Paper replay"}
-          </h2>
-          <button
-            onClick={() => download("report.json", JSON.stringify(s, null, 2))}
-          >
-            JSON
-          </button>
-          <button
-            onClick={() =>
-              download(
-                "fills.csv",
-                [
-                  "id,time,side,price_paise,qty,fee_paise,reason",
-                  ...s.fills.map((f: any) =>
-                    [
-                      f.id,
-                      f.time,
-                      f.side,
-                      f.price,
-                      f.qty,
-                      f.fee,
-                      f.reason,
-                    ].join(","),
-                  ),
-                ].join("\n"),
-              )
-            }
-          >
-            Fills CSV
-          </button>
-          <button onClick={() => window.print()}>Print</button>
-        </div>
-        <Stats
-          items={{
-            "Net P&L": money(r.net),
-            "Gross P&L": money(r.gross),
-            Costs: money(r.fees),
-            "Max drawdown": pct(r.maxDD),
-            Return: pct(r.netPct),
-            "Buy & hold": pct(r.benchmark),
-            "Closed trades": r.closed,
-            "Win rate": pct(r.winRate),
-            "Profit factor": r.profitFactor?.toFixed(2) ?? "—",
-            Exposure: pct(r.exposure),
-            Rejected: r.rejected,
-            Turnover: money(r.turnover),
-          }}
-        />
-      </section>
-      {s.curve.length > 0 && (
-        <div className="pair">
-          {["equity", "drawdown"].map((k) => (
-            <section key={k}>
-              <h2>{k === "equity" ? "Equity (₹)" : "Drawdown (%)"}</h2>
-              <Plot metric={k} s={s} />
-            </section>
-          ))}
-        </div>
-      )}
-      {s.comparison && (
-        <section>
-          <h2>Strategy comparison</h2>
-          <p>
-            Full history and three successive 20% windows. Each window starts
-            flat with earlier indicator history.
-          </p>
-          <Table
-            head="Strategy|Return|Drawdown|Costs|Trades|Window 1|Window 2|Window 3"
-            rows={s.comparison.map((a: any) => [
-              a.strategy,
-              pct(a.netPct),
-              pct(a.maxDD),
-              money(a.fees),
-              a.closed,
-              ...a.windows.map(pct),
-            ])}
-          />
-          <h2>Monte Carlo · closed trades</h2>
-          {m ? (
-            <>
-              <Stats
-                items={{
-                  "5th percentile": money(m.p05),
-                  Median: money(m.median),
-                  "95th percentile": money(m.p95),
-                  "Loss frequency": pct(m.lossPct),
-                  "95th pct. drawdown": pct(m.dd95),
-                }}
-              />
-              <p>
-                {m.runs} resampled paths · fixed trade amounts · seed 42. These
-                frequencies do not predict future returns.
-              </p>
-            </>
-          ) : (
-            <p>At least three completed trades required.</p>
-          )}
-        </section>
-      )}
-      <Ledger s={s} />
-    </>
-  );
-}
-function Center({ s, act, go, pick, seek, feed }: any) {
-  const [exchange, setExchange] = useState("NSE"),
-    [query, setQuery] = useState(""),
-    [matches, found] = useState<any[]>([]),
-    [keys, select] = useState<string[]>([]),
-    [pending, working] = useState(false),
-    [news, articles] = useState<any[]>([]),
-    [capital, setCapital] = useState(10000);
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem("watchlist") || "[]");
-      if (Array.isArray(saved)) select(saved);
-    } catch {}
-  }, []);
-  useEffect(() => {
-    try {
-      localStorage.setItem("watchlist", JSON.stringify(keys));
-    } catch {}
-  }, [keys]);
-  const token = useRef<HTMLInputElement>(null);
-  const date = (offset: number) =>
-    new Date(Date.now() - offset * 86400000).toISOString().slice(0, 10);
-  const [interval, frame] = useState("1D"),
-    [chart, view] = useState<any>();
-  const [first, from] = useState(date(365)),
-    [last, to] = useState(date(1));
-  const [publisher, changePublisher] = useState("RBI");
-  const movers = (feed?.quotes || [])
-    .filter((x: any) => x.classification === "LIVE" && x.kind === "EQ")
-    .sort((a: any, b: any) => b.pct - a.pct);
-  const q = feed?.quotes?.[0],
-    p = feed?.paper;
-  function task(fn: () => Promise<any>) {
-    act(async () => {
-      working(true);
-      try {
-        await fn();
-      } finally {
-        working(false);
-      }
-    });
-  }
-  return (
-    <>
-      <section>
-        <div className="row">
-          <h2>Upstox · Private market data</h2>
-          <a
-            href="https://upstox.com/developer/api-documentation/api-usage-policy/"
-            target="_blank"
-            rel="noreferrer"
-          >
-            Personal use policy ↗
-          </a>
-        </div>
-        <p>
-          Search the exchange directory, then select a cash equity for history.
-          Add up to 20 instruments for monitoring. Only the first cash equity in
-          slot 1 can trade virtually.
-        </p>
-        <div className="row">
-          <select
-            aria-label="Exchange"
-            onChange={(e) => {
-              setExchange(e.target.value);
-              found([]);
-            }}
-          >
-            <option>NSE</option>
-            <option>BSE</option>
-          </select>
-          <input
-            placeholder="Company, symbol or index"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <button
-            disabled={pending || !query.trim()}
-            onClick={() =>
-              task(async () => {
-                let a = await request(
-                  "search?exchange=" +
-                    exchange +
-                    "&q=" +
-                    encodeURIComponent(query),
-                );
-                found(a);
-                if (!a.length) throw Error("No supported instruments found");
-              })
-            }
-          >
-            Search instruments
-          </button>
-        </div>
-        {matches.length > 0 && (
-          <Table
-            head="Symbol|Name|Type|Watchlist"
-            rows={matches.map((m) => [
-              m.symbol,
-              m.name,
-              m.kind,
-              <button
-                key={m.key}
-                disabled={keys.includes(m.key) || keys.length >= 20}
-                onClick={() => select([...keys, m.key])}
-              >
-                Add
-              </button>,
-            ])}
-          />
-        )}
-        <div className="row">
-          {keys.map((k) => (
-            <button key={k} onClick={() => select(keys.filter((x) => x !== k))}>
-              {k} ×
-            </button>
-          ))}
-        </div>
-        <h3>Historical range · daily replay or chart inspection</h3>
-        <div className="row">
-          <label>
-            From
-            <input
-              type="date"
-              value={first}
-              onChange={(e) => from(e.target.value)}
-            />
-          </label>
-          <label>
-            Through
-            <input
-              type="date"
-              value={last}
-              onChange={(e) => to(e.target.value)}
-            />
-          </label>
-          <button
-            className="primary"
-            disabled={pending || !keys.length}
-            onClick={() =>
-              task(async () => {
-                const a = await request("history", {
-                  key: keys[0],
-                  first,
-                  last,
-                });
-                pick(a.symbol);
-                seek(Math.min(100, Math.floor(a.count / 2) + 2));
-                go(s.unavailable ? 0 : 1);
-              })
-            }
-          >
-            {pending ? "Working…" : "Fetch verified history"}
-          </button>
-        </div>
-        <p>
-          40+ completed sessions required. The first download opens a paused
-          historical replay. Subsequent downloads are available in Strategy lab.
-        </p>
-        <div className="row">
-          <select
-            aria-label="Chart interval"
-            value={interval}
-            onChange={(e) => frame(e.target.value)}
-          >
-            {["1m", "5m", "15m", "30m", "1h", "1D", "1W", "1M"].map((i) => (
-              <option key={i}>{i}</option>
-            ))}
-          </select>
-          <button
-            disabled={pending || !keys.length}
-            onClick={() =>
-              task(async () => {
-                view(null);
-                view(
-                  await request("monitor", {
-                    key: keys[0],
-                    first,
-                    last,
-                    interval,
-                  }),
-                );
-              })
-            }
-          >
-            Inspect chart
-          </button>
-          <small>Equities & indices · up to 28 days intraday</small>
-        </div>
-        {chart && (
-          <>
-            <h3>
-              {chart.instrument} · {chart.interval} · HISTORICAL · IST
-            </h3>
-            <p>
-              Upstox · {chart.bars.length} bars · {chart.gaps.length} intraday
-              gaps · received {chart.bars[0].received}
-            </p>
-            <Plot s={chart} />
-          </>
-        )}
-        <label>
-          Verify a daily CSV against Upstox · date,open,high,low,close,volume
-          <input
-            type="file"
-            accept=".csv"
-            disabled={pending || !keys.length}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file)
-                task(async () => {
-                  if (file.size > 750000) throw Error("CSV too large");
-                  const a = await request("import", {
-                    key: keys[0],
-                    csv: await file.text(),
-                  });
-                  pick(a.symbol);
-                  seek(Math.min(100, Math.floor(a.count / 2) + 2));
-                  go(s.unavailable ? 0 : 1);
-                });
-            }}
-          />
-        </label>
-        <p>
-          Parquet storage{" "}
-          {feed ? (feed.storage / 1048576).toFixed(2) + " MB" : "unavailable"} ·
-          API cooldown {feed ? feed.cooldown + " s" : "unavailable"}
-        </p>
-        <details>
-          <summary>Kite Connect · authenticated daily history</summary>
-          <p>
-            Use the exchange and dates above. Your API key and access token are
-            sent to the local service only for this request. Requires your own
-            data entitlement.
-          </p>
-          <form
-            className="row"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const form = e.currentTarget;
-              const fields = Object.fromEntries(new FormData(form));
-              form.reset();
-              task(async () => {
-                const a = await request("kite/history", {
-                  ...fields,
-                  exchange,
-                  first,
-                  last,
-                });
-                pick(a.symbol);
-                seek(Math.min(100, Math.floor(a.count / 2) + 2));
-                go(s.unavailable ? 0 : 1);
-              });
-            }}
-          >
-            <input required name="symbol" placeholder="Exact cash symbol" />
-            <input
-              autoComplete="off"
-              required
-              name="apiKey"
-              type="password"
-              placeholder="Kite API key"
-            />
-            <input
-              autoComplete="off"
-              required
-              name="token"
-              type="password"
-              placeholder="Kite access token"
-            />
-            <button disabled={pending}>Fetch Kite history</button>
-          </form>
-        </details>
-        {s.markets && (
-          <Table
-            head="Local dataset|Source|Bars|Last date|Update"
-            rows={s.markets.map((m: any) => [
-              m.symbol,
-              m.source,
-              m.count,
-              m.last,
-              <button
-                key={m.symbol}
-                disabled={pending || m.source.startsWith("Kite")}
-                onClick={() =>
-                  task(async () => {
-                    const fresh = await request("extend", { symbol: m.symbol });
-                    pick(fresh.symbol);
-                    seek(Math.min(100, fresh.count - 1));
-                    go(1);
-                  })
-                }
-              >
-                Refresh
-              </button>,
-            ])}
-          />
-        )}
-      </section>
-      <section>
-        <h2>Live market · {feed?.connection || "Unavailable"}</h2>
-        <p>
-          Use your own Upstox access token on this computer only. Held in
-          process memory. Disconnect to end the subscription. Never share the
-          token.
-        </p>
-        <div className="row">
-          <input
-            ref={token}
-            type="password"
-            autoComplete="off"
-            placeholder="Upstox access token"
-          />
-          <button
-            disabled={!keys.length || pending}
-            onClick={() =>
-              task(async () => {
-                const value = token.current!.value.trim();
-                token.current!.value = "";
-                await request("connect", { keys, token: value });
-              })
-            }
-          >
-            Connect / reconnect
-          </button>
-          <button onClick={() => act(() => request("disconnect", {}))}>
-            Disconnect
-          </button>
-        </div>
-        {!q ? (
-          <p>DATA UNAVAILABLE · Live paper execution suspended</p>
-        ) : (
-          <>
-            <Table
-              head="Instrument|Feed|Last ₹|Change|Volume|Bid ₹|Ask ₹|Trade time IST|Received IST"
-              rows={feed.quotes.map((a: any) => [
-                a.symbol,
-                a.classification,
-                a.ltp ?? "—",
-                pct(a.pct),
-                a.volume ?? "—",
-                a.depth?.[0]?.bid ?? "—",
-                a.depth?.[0]?.ask ?? "—",
-                a.ltt ? at(a.ltt) : "—",
-                a.received ? at(a.received) : "—",
-              ])}
-            />
-            {movers.length > 0 && (
-              <>
-                <h3>Live watchlist breadth · cash only</h3>
-                <Stats
-                  items={{
-                    Advancing: movers.filter((m: any) => m.pct > 0).length,
-                    Declining: movers.filter((m: any) => m.pct < 0).length,
-                    "Top gainer": movers[0].pct > 0 ? movers[0].symbol : "—",
-                    "Top loser":
-                      movers.at(-1).pct < 0 ? movers.at(-1).symbol : "—",
-                  }}
-                />
-              </>
-            )}
-            {q.daily && (
-              <Stats
-                items={{
-                  ...q.daily,
-                  Previous: q.previous,
-                  Latency: q.received
-                    ? (q.received - q.ltt).toFixed(2) + "s"
-                    : "—",
-                }}
-              />
-            )}
-            {q.depth?.length > 0 && (
-              <Table
-                head="Bid qty|Bid ₹|Ask ₹|Ask qty"
-                rows={q.depth.map((d: any) => [
-                  d.bidQty,
-                  d.bid,
-                  d.ask,
-                  d.askQty,
-                ])}
-              />
-            )}
-            {feed.bars.length > 0 && (
-              <>
-                <h3>
-                  {q.symbol} · Observed one-minute bars · {q.classification}
-                </h3>
-                <Plot
-                  s={{
-                    session: q.key,
-                    bars: feed.bars.map((x: any) => ({ ...x, time: x.minute })),
-                    fills: [],
-                  }}
-                />
-                <Stats items={feed.indicators} />
-              </>
-            )}
-          </>
-        )}
-        <h3>Live paper · {feed?.armed ? "Enabled" : "Disabled"}</h3>
-        <p>
-          Requires a paused or completed historical account, open session, fresh
-          depth and 35 uninterrupted completed bars. Trend 8/21 · stop 2% ·
-          target 4% · estimated intraday brokerage, exchange fees and taxes plus
-          5 bp slippage. Positions freeze on disconnect.
-        </p>
-        <div className="row">
-          <label>
-            Virtual ₹
-            <input
-              value={capital}
-              type="number"
-              onChange={(e) => setCapital(+e.target.value)}
-            />
-          </label>
-          <button
-            disabled={
-              s.unavailable ||
-              feed?.armed ||
-              q?.classification !== "LIVE" ||
-              feed?.bars?.length < 35
-            }
-            onClick={() => act(() => request("enable", { capital }))}
-          >
-            Enable live paper
-          </button>
-          <button onClick={() => act(() => request("disable", {}))}>
-            Pause live paper
-          </button>
-          <b>{feed?.decision}</b>
-        </div>
-        {p && (
-          <>
-            <h3>{p.symbol} · Simulated ledger</h3>
-            <Stats
-              items={{
-                Cash: money(p.cash),
-                Shares: p.qty,
-                "Last equity": money(p.equity),
-                "Net at last mark": money(p.equity - p.config.capital * 100),
-                Costs: money(p.fees),
-              }}
-            />
-            <Ledger s={p} />
-          </>
-        )}
-      </section>
-      <section>
-        <div className="row">
-          <h2>Official releases</h2>
-          <select
-            aria-label="Publisher"
-            value={publisher}
-            onChange={(e) => {
-              articles([]);
-              changePublisher(e.target.value);
-            }}
-            disabled={pending}
-          >
-            {["RBI", "SEBI", "BSE", "NSE"].map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
-          <button
-            disabled={pending}
-            onClick={() =>
-              task(async () => {
-                articles([]);
-                articles(await request("news?source=" + publisher, {}));
-              })
-            }
-          >
-            Fetch releases
-          </button>
-        </div>
-        {news.map(([url, title, pub, got]) => (
-          <article key={url}>
-            <a href={url} target="_blank" rel="noreferrer">
-              {title}
-            </a>
-            <p>
-              Published {pub} · retrieved {got}
-            </p>
-          </article>
-        ))}
-      </section>
-    </>
-  );
-}
-
+import { Center } from "./connections";
+import {
+  request,
+  money,
+  pct,
+  at,
+  Table,
+  Stats,
+  Ledger,
+  Report,
+  download,
+} from "./ui";
+import { useFeed } from "./use-feed";
+import { Stocks } from "./stocks";
+import { Trades } from "./trades";
 export default function Page() {
-  const [feed, updateFeed] = useState<any>(),
-    [liveAI, source] = useState(false);
-  useEffect(() => {
-    let active = true,
-      t: any;
-    async function check() {
-      try {
-        let f = await request("feed");
-        if (active) updateFeed(f);
-      } catch {
-        if (active) updateFeed(null);
-      }
-      if (active) t = setTimeout(check, 1000);
-    }
-    check();
-    return () => {
-      active = false;
-      clearTimeout(t);
-    };
-  }, []);
-
+  const [liveAI, source] = useState(false);
+  const sampled = useFeed();
   const [s, set] = useState<any>(),
-    [tab, go] = useState(0),
+    [tab, go] = useState(10),
     [error, err] = useState(""),
     [offline, off] = useState(true),
     [small, collapse] = useState(false),
@@ -870,24 +118,8 @@ export default function Page() {
         <button onClick={refresh}>Retry</button>
       </main>
     );
+  const feed = offline ? undefined : sampled;
   const center = <Center {...{ s, act, go, pick, seek, feed }} />;
-  if (s.unavailable)
-    return (
-      <main>
-        <header>
-          <h1>Trading OS · Data center</h1>
-          <span className="tag">PAPER ONLY</span>
-        </header>
-        <h2>DATA UNAVAILABLE</h2>
-        <p>No verified daily history. Execution suspended.</p>
-        {error && (
-          <p role="alert" className="red">
-            {error}
-          </p>
-        )}
-        {center}
-      </main>
-    );
   const cmd = (action: string, extra = {}) =>
     request("control", {
       action,
@@ -895,12 +127,12 @@ export default function Page() {
       version: s.version,
       ...extra,
     });
-  const b = s.bars.at(-1),
-    change = 100 * (b.close / s.bars.at(-2).close - 1),
+  const b = s.bars?.at(-1),
+    change = !b ? null : 100 * (b.close / s.bars.at(-2).close - 1),
     running = s.status === "Running",
     locked = ["Stopped", "Fault"].includes(s.status),
     ready = s.status === "Paused" && s.worker && !offline;
-  const market = s.markets.find((m: any) => m.symbol === s.symbol),
+  const market = s.markets?.find((m: any) => m.symbol === s.symbol),
     tested =
       result?.comparison &&
       result.symbol === symbol &&
@@ -921,33 +153,7 @@ export default function Page() {
   };
   return (
     <div className={small ? "shell small" : "shell"}>
-      <aside>
-        <div className="brand">
-          <Activity size={28} />
-          {!small && (
-            <b>
-              TRADING <em>OS</em>
-            </b>
-          )}
-        </div>
-        <nav>
-          {tabs.map((t, i) => {
-            let Icon = icons[i];
-            return (
-              <button
-                key={t}
-                aria-label={t}
-                title={t}
-                className={tab === i ? "active" : ""}
-                onClick={() => go(i)}
-              >
-                <Icon size={18} />
-                {!small && t}
-              </button>
-            );
-          })}
-        </nav>
-      </aside>
+      <Navigation {...{ tab, go, small }} />
       <main>
         <header>
           <button aria-label="Toggle sidebar" onClick={() => collapse(!small)}>
@@ -955,9 +161,9 @@ export default function Page() {
           </button>
           <h1>{tabs[tab]}</h1>
           <span className="tag">PAPER ONLY</span>
-          <span className={s.worker && !offline ? "green" : "red"}>
+          <span className={s.worker && !offline && feed ? "green" : "red"}>
             <Radio size={15} />{" "}
-            {offline
+            {offline || !feed
               ? "Disconnected"
               : s.worker
                 ? "Worker online"
@@ -977,17 +183,24 @@ export default function Page() {
             {offline ? "Disconnected" : feed?.connection || "Unavailable"} ·{" "}
             {offline
               ? "UNAVAILABLE"
-              : feed?.quotes?.[0]?.classification || "LIVE DATA UNAVAILABLE"}
+              : feed?.quotes?.length
+                ? feed.quotes.filter((q) => q.classification === "LIVE")
+                    .length +
+                  " / " +
+                  feed.quotes.length +
+                  " LIVE"
+                : "LIVE DATA UNAVAILABLE"}
           </span>
           <span>
-            {feed?.quotes?.[0]?.received
+            {feed?.quotes?.[0]?.received && !offline
               ? "Received " + at(feed.quotes[0].received) + " IST"
-              : "Historical receipt " +
-                at(Date.parse(b.received) / 1000) +
-                " IST"}
+              : !b
+                ? "No completed sessions loaded"
+                : "Replay receipt " +
+                  at(Date.parse(b.received) / 1000) +
+                  " IST"}
           </span>
           <button onClick={() => go(4)}>Market connections</button>
-          <button onClick={() => go(9)}>Open research</button>
         </div>
         {error && (
           <p role="alert" className="red">
@@ -1007,7 +220,60 @@ export default function Page() {
             </button>
           </section>
         )}
-        {tab === 9 && (
+        {tab >= 10 && tab <= 12 && (
+          <Stocks
+            {...{ tab, go, refresh }}
+            feed={offline ? null : feed}
+            revision={s.markets?.length || 0}
+          />
+        )}
+        {tab >= 14 && tab <= 21 && (
+          <Intelligence
+            tab={tab}
+            go={go}
+            feed={feed}
+            revision={s.markets?.length || 0}
+          />
+        )}
+        {tab === 22 && (
+          <Sources
+            feed={feed}
+            standalone
+            openStock={async (key) => {
+              if (
+                !s.markets?.length ||
+                !(await request("stocks")).some(
+                  (r: { key: string }) => r.key === key,
+                )
+              ) {
+                const date = (n: number) =>
+                  new Date(Date.now() + 19800000 - n * 86400000)
+                    .toISOString()
+                    .slice(0, 10);
+                await request("history", {
+                  key,
+                  first: date(1095),
+                  last: date(1),
+                });
+                await refresh();
+              }
+              history.replaceState(null, "", "#" + encodeURIComponent(key));
+              go(10);
+            }}
+          />
+        )}
+        {tab === 13 && <Trades feed={offline ? null : feed} go={go} />}
+        {s.unavailable && tab < 10 && tab !== 4 && (
+          <section>
+            <h2>DATA UNAVAILABLE</h2>
+            <p>
+              Load verified daily history to start a local research account.
+            </p>
+            <button onClick={() => go(10)}>Find stocks</button>
+          </section>
+        )}
+        {tab === 9 && <Contracts />}
+        {!s.unavailable && tab === 9 && (
           <Desk
             markets={s.markets}
             current={s.symbol}
@@ -1016,7 +282,7 @@ export default function Page() {
             Stats={Stats}
           />
         )}
-        {tab === 0 && (
+        {!s.unavailable && tab === 0 && (
           <>
             <Stats
               items={{
@@ -1140,7 +406,7 @@ export default function Page() {
             </section>
           </>
         )}
-        {tab === 1 && (
+        {!s.unavailable && tab === 1 && (
           <section>
             <h2>Strategy & risk settings</h2>
             <p>
@@ -1257,7 +523,7 @@ export default function Page() {
             </div>
           </section>
         )}
-        {tab === 2 && (
+        {!s.unavailable && tab === 2 && (
           <>
             <Stats
               items={{
@@ -1271,7 +537,7 @@ export default function Page() {
             <Ledger s={s} />
           </>
         )}
-        {tab === 3 && (
+        {!s.unavailable && tab === 3 && (
           <>
             <section className="row">
               <button onClick={() => show(null)}>Current paper account</button>
@@ -1296,7 +562,7 @@ export default function Page() {
           </>
         )}
         {tab === 4 && center}
-        {tab === 5 && (
+        {!s.unavailable && tab === 5 && (
           <section>
             <h2>Session journal · {s.symbol}</h2>
             <textarea
@@ -1323,7 +589,7 @@ export default function Page() {
             ))}
           </section>
         )}
-        {tab === 6 && (
+        {!s.unavailable && tab === 6 && (
           <section>
             <h2>Local research assistant</h2>
             <p>
@@ -1380,7 +646,7 @@ export default function Page() {
             )}
           </section>
         )}
-        {tab === 7 && (
+        {!s.unavailable && tab === 7 && (
           <section>
             <h2>
               Validation programme · day{" "}
@@ -1398,7 +664,7 @@ export default function Page() {
             />
           </section>
         )}
-        {tab === 8 && (
+        {!s.unavailable && tab === 8 && (
           <section>
             <h2>Learn · പഠിക്കാം</h2>
             {[

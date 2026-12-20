@@ -1,4 +1,15 @@
 {
+  "dailyExperiments": {
+    "Breakout": "Close exceeds the previous 20 highs",
+    "Contraction": "Five-return volatility below 20-return volatility with a five-session high",
+    "Crossover": "8-session average crosses above 21",
+    "Momentum": "Five-session gain above 2%",
+    "Relative strength": "21-session positive excess return over the exchange benchmark",
+    "Reversion": "RSI 14 below 30",
+    "Trend": "8-session average above 21",
+    "VWAP": "Low tests the 20-bar typical-price VWAP and closes above it",
+    "Volume": "Up session on at least twice the prior 20-session mean volume"
+  },
   "models": {
     "Drift": "Expanding mean benchmark",
     "Neighbours": "15 nearest standardised observations",
@@ -6,6 +17,56 @@
     "Ridge": "Six factors \u00b7 L2 penalty 10",
     "Trend agent": "Relative five-session momentum"
   },
+  "momentumWeights": {
+    "alignment": 15,
+    "benchmark": 10,
+    "consistency": 15,
+    "return": 25,
+    "riskAdjusted": 15,
+    "sector": 10,
+    "volume": 10
+  },
+  "patternVersion": "geometry.1",
+  "patterns": {
+    "ascending_triangle": "Ascending triangle",
+    "bear_engulf": "Bearish engulfing",
+    "bear_flag": "Bear flag",
+    "bear_pennant": "Bearish pennant",
+    "bull_engulf": "Bullish engulfing",
+    "bull_flag": "Bull flag",
+    "bull_pennant": "Bullish pennant",
+    "cup_handle": "Cup and handle",
+    "descending_triangle": "Descending triangle",
+    "double_bottom": "Double bottom",
+    "double_top": "Double top",
+    "evening_star": "Evening star",
+    "falling_wedge": "Falling wedge",
+    "hammer": "Hammer",
+    "head_shoulders": "Head and shoulders",
+    "inverse_head_shoulders": "Inverse head and shoulders",
+    "morning_star": "Morning star",
+    "rectangle": "Rectangle",
+    "rising_wedge": "Rising wedge",
+    "rounding_bottom": "Rounding bottom",
+    "rounding_top": "Rounding top",
+    "shooting_star": "Shooting star",
+    "symmetrical_triangle": "Symmetrical triangle",
+    "triple_bottom": "Triple bottom",
+    "triple_top": "Triple top"
+  },
+  "reviewRoles": [
+    "Technical analysis",
+    "Fundamentals",
+    "News evidence",
+    "Chart patterns",
+    "Sector research",
+    "Quantitative review",
+    "Strategy research",
+    "Statistical validation",
+    "Counterargument",
+    "Trade explanation",
+    "Research summary"
+  ],
   "skills": [
     {
       "agent": "Data steward",
@@ -35,7 +96,9 @@
     {
       "agent": "Allocation analyst",
       "id": "portfolio",
-      "version": 1
+      "version": 2
     }
-  ]
+  ],
+  "standaloneScreens": 95,
+  "totalScreens": 800
 }

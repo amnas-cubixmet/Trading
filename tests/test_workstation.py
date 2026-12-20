@@ -15,6 +15,7 @@ from backend.provider import IST
 from backend.quote_pb2 import Packet
 from backend.research import Insight, bootstrap
 from backend.risk import check
+from backend.selection import VERSION
 from backend.technical import indicators
 
 headers = {"Origin": "http://localhost:3000", "X-Trading": "paper"}
@@ -93,7 +94,7 @@ def test_next_bar_and_accounting():
 
 def test_partial():
     rows = data()
-    rows[21]["volume"] = 100
+    rows[20]["volume"] = 100
     s = run("T", cfg, rows)
     assert s["fills"][0]["qty"] == 1 and "Partially Filled" in s["orders"][0]["history"]
     assert s["orders"][0]["reason"] == "IOC_REMAINDER"
@@ -220,6 +221,10 @@ def test_live_paper():
         ltp=103.6,
         exchange="NSE",
     )
+    assert transact(s, q, rows) == "MISSING TICK"
+    q["tick"] = 1
+    assert transact(s, q, rows) == "INVALID ENTRY"
+    s["version"] = VERSION
     assert "Filled" in transact(s, q, rows)
     assert transact(s, q, rows) == "STALE"
     assert s["qty"] > 0
@@ -262,3 +267,42 @@ def test_charges():
     sell = intraday_charges(1000000, False, "NSE")
     assert buy["stamp"] == 30 and buy["stt"] == 0 and buy["brokerage"] == 300
     assert sell["stamp"] == 0 and sell["stt"] == 250 and sell["sebi"] == 1
+
+
+def test_replay_requires_current_engine_and_digest(local):
+    with TestClient(main.app, base_url="http://localhost") as c:
+        proof = c.post(
+            api + "backtests",
+            headers=headers,
+            json=dict(symbol="TEST", config=cfg, runs=10),
+        )
+        assert proof.is_success
+        k = proof.json()["test_id"]
+        s = c.get(api + "state").json()
+        inputs = dict(
+            session=s["session"],
+            version=s["version"],
+            action="reset",
+            symbol="TEST",
+            config=cfg,
+            start=35,
+            test_id=k,
+        )
+        with st.transaction() as db:
+            raw = db.execute("select body from archive where id=?", (k,)).fetchone()[0]
+        import json
+
+        for change in [dict(replayVersion="obsolete"), dict(digest="changed")]:
+            with st.transaction() as db:
+                db.execute(
+                    "update archive set body=? where id=?",
+                    (json.dumps({**json.loads(raw), **change}), k),
+                )
+            response = c.post(api + "control", headers=headers, json=inputs)
+            assert (
+                response.status_code == 422
+                and "Test this configuration" in response.text
+            )
+        with st.transaction() as db:
+            db.execute("update archive set body=? where id=?", (raw, k))
+        assert c.post(api + "control", headers=headers, json=inputs).is_success

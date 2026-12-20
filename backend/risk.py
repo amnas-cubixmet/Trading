@@ -1,4 +1,18 @@
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
+
+MAX_DAILY_ENTRIES = 5
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def entry_capacity(fills, day):
+    count = 0
+    for fill in fills:
+        when = datetime.fromisoformat(fill["time"])
+        if when.tzinfo is None or when.astimezone(IST).date() > day:
+            return False
+        if fill["side"] == "Buy" and when.astimezone(IST).date() == day:
+            count += 1
+    return count < MAX_DAILY_ENTRIES
 
 
 def fee(amount, cfg):
@@ -23,7 +37,12 @@ def check(s, bar, prev, price, qty):
         date.fromisoformat(bar["time"][:10]) - date.fromisoformat(prev["time"][:10])
     ).days
     if bar.get("classification") == "LIVE":
+        if not entry_capacity(s["fills"], date.fromisoformat(bar["time"][:10])):
+            return "ENTRY_LIMIT"
         if bar["minute"] - prev["minute"] != 60:
+            return "STALE"
+    elif bar.get("period"):
+        if days != 0 or bar["epoch"] - prev["epoch"] != bar["period"]:
             return "STALE"
     elif not 1 <= days <= 5:
         return "STALE"
@@ -37,6 +56,19 @@ def check(s, bar, prev, price, qty):
         return "LIQUIDITY"
     if qty <= 0 or qty > size(s, price):
         return "SIZE"
+    if bar.get("classification") == "LIVE":
+        tick = bar.get("tick")
+        venue = bar.get("exchange")
+        if not tick or qty > cash_size(s, price, tick, venue):
+            return "COST_ADJUSTED_RISK"
+        plan = cash_plan(s, price, qty, tick, venue)
+        if plan["netReward"] <= 0:
+            return "COSTS"
+        opening = s.get("opening", s["equity"])
+        if (max(0, opening - s["equity"]) + plan["plannedLoss"]) * 10000 >= opening * c[
+            "daily_bp"
+        ]:
+            return "DAILY_LIMIT"
     amount = qty * price
     if amount + fee(amount, c) > s["cash"]:
         return "CASH"
@@ -78,32 +110,143 @@ def budget(s, price, quantity, open_price):
 
 def reconcile_live(s):
     """Rebuild long position and cash independently from committed executions."""
-    qty = fees = 0
+    qty = fees = basis = realised = turnover = last_id = 0
+    trades = []
+    filled = [
+        o["id"]
+        for o in s["orders"]
+        if o["status"] == "Filled" or "Partially Filled" in o["history"]
+    ]
+    if filled != [f["id"] for f in s["fills"]]:
+        raise ValueError("Missing or unlinked execution")
     cash = s["config"]["capital"] * 100
-    seen = set()
+    held = entry = previous = None
     for f in s["fills"]:
         if (
-            f["id"] in seen
-            or f["id"] < 1
-            or f["id"] > len(s["orders"])
+            any(type(f[k]) is not int for k in ("id", "price", "qty", "fee"))
+            or not last_id < f["id"] <= len(s["orders"])
             or f["side"] not in ("Buy", "Sell")
             or min(f["qty"], f["price"]) <= 0
             or f["fee"] < 0
         ):
             raise ValueError("Invalid execution record")
-        order = s["orders"][f["id"] - 1]
+        last_id = f["id"]
+        order = s["orders"][last_id - 1]
+        buy = f["side"] == "Buy"
+        when = datetime.fromisoformat(f["time"])
         if (
-            order["id"] != f["id"]
+            when.tzinfo is None
+            or (previous is not None and when <= previous)
+            or order["time"] != f["time"]
+        ):
+            raise ValueError("Invalid execution time")
+        previous = when
+        if (
+            order["id"] != last_id
             or order["side"] != f["side"]
             or "Risk Approved" not in order["history"]
+            or order.get("risk") != ("APPROVED" if buy else "REDUCE_ONLY")
+            or order.get("requested", 0) < f["qty"]
+            or order["status"]
+            != ("Filled" if f["qty"] == order["requested"] else "Cancelled")
         ):
             raise ValueError("Missing risk decision")
-        seen.add(f["id"])
-        delta = f["qty"] if f["side"] == "Buy" else -f["qty"]
-        qty += delta
-        cash -= delta * f["price"] + f["fee"]
+        # Legacy single-instrument fills predate per-order identifiers.
+        instrument = f.get("instrument", s["symbol"] if not f.get("version") else None)
+        if (
+            not instrument
+            or instrument
+            != order.get("instrument", s["symbol"] if not f.get("version") else None)
+            or order.get("version") != f.get("version")
+            or (buy and qty)
+            or (not buy and (held != instrument or f["qty"] > qty))
+        ):
+            raise ValueError("Invalid position transition")
+        if f.get("version") and "charges" not in f:
+            raise ValueError("Missing fee breakdown")
+        if "charges" in f and (
+            any(type(v) is not int or v < 0 for v in f["charges"].values())
+            or sum(f["charges"].values()) != f["fee"]
+        ):
+            raise ValueError("Invalid fee breakdown")
+        amount = f["price"] * f["qty"]
+        turnover += amount
         fees += f["fee"]
-        if qty < 0 or cash < 0:
+        if buy:
+            held, entry, qty = instrument, f["price"], f["qty"]
+            basis = amount + f["fee"]
+            cash -= basis
+        else:
+            portion = basis * f["qty"] // qty
+            basis -= portion
+            qty -= f["qty"]
+            cash += amount - f["fee"]
+            realised += amount - f["fee"] - portion
+            if not qty:
+                trades.append(realised)
+                realised = 0
+                held = entry = None
+        if cash < 0:
             raise ValueError("Invalid long ledger")
-    if (qty, cash, fees) != (s["qty"], s["cash"], s["fees"]):
+    if (
+        (qty, cash, fees, turnover) != (s["qty"], s["cash"], s["fees"], s["turnover"])
+        or (basis, realised, trades) != (s["cost"], s["pnl"], s["trades"])
+        or (qty and (held, entry) != (s["symbol"], s["entry"]))
+    ):
         raise ValueError("Live ledger mismatch")
+
+
+POLICY = "cash-guard.2"
+
+
+def cash_plan(s, price, qty, tick, venue):
+    """Estimate the round trip at the adverse tick, with no assumption of a guaranteed stop."""
+    cfg = s["config"]
+    stop = price * (10000 - cfg["stop_bp"]) // 10000 // tick * tick
+    target = (
+        ((price * (10000 + cfg["target_bp"]) + 9999) // 10000 + tick - 1) // tick * tick
+    )
+
+    def sell(p):
+        slip = (p * cfg["slip_bp"] + 9999) // 10000
+        return max(tick, (p - slip) // tick * tick)
+
+    def charges(p, buy):
+        return sum(intraday_charges(p * qty, buy, venue).values())
+
+    cost = charges(price, True)
+    stopped = sell(stop)
+    exit_cost = charges(stopped, False)
+    loss = (price - stopped) * qty + cost + exit_cost
+    reward = (sell(target) - price) * qty - cost - charges(sell(target), False)
+    return dict(
+        policy=POLICY,
+        entry=price,
+        initialStop=stop,
+        initialTarget=target,
+        fees=cost,
+        stopExitFees=exit_cost,
+        plannedLoss=loss,
+        netReward=reward,
+        grossTarget=(target - price) * qty,
+        rewardRisk=round(reward / loss, 3) if loss else None,
+    )
+
+
+def cash_size(s, price, tick, venue):
+    """Largest whole-share long within capital and simulated stop budget."""
+    if venue not in ("NSE", "BSE") or price <= tick or price % tick or s["qty"]:
+        return 0
+    lo, hi = 0, size(s, price)
+    while lo < hi:
+        q = (lo + hi + 1) // 2
+        plan = cash_plan(s, price, q, tick, venue)
+        if (
+            plan["initialStop"] > 0
+            and q * price + plan["fees"] <= s["cash"]
+            and plan["plannedLoss"] * 10000 <= s["equity"] * s["config"]["risk_bp"]
+        ):
+            lo = q
+        else:
+            hi = q - 1
+    return lo
