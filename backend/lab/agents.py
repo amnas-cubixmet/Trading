@@ -52,7 +52,10 @@ SKILLS = {
 
 
 def registry():
-    return [dict(id=k, agent=v[0], version=1) for k, v in SKILLS.items()]
+    return [
+        dict(id=k, agent=v[0], version=2 if k == "portfolio" else 1)
+        for k, v in SKILLS.items()
+    ]
 
 
 def research(sets):

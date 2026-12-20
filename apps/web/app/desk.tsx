@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
+import { Allocation } from "./allocation";
 import { Microscope, Layers, Clock3 } from "lucide-react";
 type Market = { symbol: string; count: number; source: string };
 type Props = {
@@ -292,33 +293,7 @@ export function Desk({ markets, current, api, Table, Stats }: Props) {
               <p>No candidate met the minimum trade count.</p>
             )}
           </section>
-          {p && (
-            <section>
-              <h2>Minimum variance · research weights</h2>
-              <p>
-                Training through {p.trainThrough}. The last {p.testSessions}{" "}
-                common sessions compare daily rebalancing before trading costs.
-              </p>
-              {Object.entries(p.weights).map(([name, value]: any) => (
-                <div key={name} className="weight">
-                  <b>{name}</b>
-                  <progress value={value} max={100} />
-                  <span>{pct(value)}</span>
-                </div>
-              ))}
-              <Table
-                head="Allocation|Annualised volatility|Cumulative return"
-                rows={[
-                  [
-                    "Minimum variance",
-                    pct(p.optimised.volatility),
-                    pct(p.optimised.total),
-                  ],
-                  ["Equal weight", pct(p.equal.volatility), pct(p.equal.total)],
-                ]}
-              />
-            </section>
-          )}
+          {p && <Allocation result={p} />}
           <section>
             <div className="row">
               <h2>Local model review</h2>

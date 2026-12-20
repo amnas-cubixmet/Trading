@@ -42,6 +42,12 @@ with sync_playwright() as pw:
     click("Compare strategies")
     expect(page.get_by_text("Relative strength", exact=True).first).to_be_visible()
     click("Research")
+    page.locator(".choices button:not(.active):enabled").first.click()
+    click("Run study")
+    summary = page.get_by_text("Return correlations", exact=False)
+    expect(summary).to_be_visible(timeout=40000)
+    summary.click()
+    expect(page.get_by_text("Pearson correlation", exact=False)).to_be_visible()
     page.get_by_text("Futures & options · Historical monitor").click()
     with page.expect_response(
         lambda r: "intelligence/contracts" in r.url and r.request.method == "POST",
