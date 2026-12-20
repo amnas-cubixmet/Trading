@@ -1,7 +1,9 @@
+import { Performance, type Cohort } from "./performance";
 import { useState, useEffect } from "react";
 import { request, at, money, Stats, Table } from "./ui";
 import type { Feed, Decision, Fill } from "./stocks.types";
 type Timeline = {
+  cohorts: Cohort[];
   events: Decision[];
   reviews: {
     key: string;
@@ -184,6 +186,17 @@ export function Trades({ feed, go }: { feed: Feed; go: (i: number) => void }) {
       </section>
       <section>
         <h2>Closed positions · after costs</h2>
+        {t?.cohorts && (
+          <details>
+            <summary>Results by strategy, entry trend and volume</summary>
+            <p>
+              Latest {t.reviews.length} closed paper trades, grouped by the
+              original minute evidence. Each comparison keeps strategy versions
+              separate.
+            </p>
+            <Performance groups={t.cohorts} />
+          </details>
+        )}
         {t?.reviews.map((r) => (
           <article key={r.opened}>
             <h3>

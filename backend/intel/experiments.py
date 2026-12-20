@@ -6,6 +6,7 @@ import numpy as np
 
 from .. import engine
 from ..lab.models import samples
+from . import attribution
 
 RULES = {
     "Trend": "8-session average above 21",
@@ -55,7 +56,7 @@ def triggers(rows, i, index):
     return {k for k, v in checks.items() if v}
 
 
-def simulate(rows, signals, rule, holding, start, end):
+def simulate(rows, signals, rule, holding, start, end, labels=None):
     cfg = engine.Config().model_dump()
     s = engine.account(rows[0]["instrument"], cfg, start)
     entered = None
@@ -79,6 +80,7 @@ def simulate(rows, signals, rule, holding, start, end):
     return dict(
         **result,
         through=rows[end - 1]["time"],
+        cohorts=attribution.completed(s, labels or {}),
         start=rows[start]["time"],
         open=bool(s["qty"]),
         targets=sum(f["reason"] == "TARGET" for f in exits),
@@ -96,6 +98,7 @@ def strategies(rows, holding, index):
     signals = [triggers(rows, i, index) for i in range(len(rows))]
     start, split = len(rows) * 3 // 5, len(rows) * 4 // 5
     results = []
+    labels = attribution.regimes(rows, index)
     for name, description in RULES.items():
         if name == "Relative strength" and any(
             x["time"] not in index for x in rows[start - 21 :]
@@ -106,9 +109,12 @@ def strategies(rows, holding, index):
                 name=name,
                 description=description,
                 version="daily-hold.1",
+                analysisVersion="regime.1",
                 holding=holding,
-                validation=simulate(rows, signals, name, holding, start, split),
-                holdout=simulate(rows, signals, name, holding, split, len(rows)),
+                validation=simulate(rows, signals, name, holding, start, split, labels),
+                holdout=simulate(
+                    rows, signals, name, holding, split, len(rows), labels
+                ),
             )
         )
     return results

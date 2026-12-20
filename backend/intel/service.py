@@ -570,8 +570,10 @@ def experiment(x: Trial):
             result = model_check(bars)
         else:
             with closing(store.connect()) as db:
-                index, _ = index_data(db, last["exchange"], last["time"])
-            result = dict(strategies=strategies(bars, x.holding, index))
+                index, benchmark = index_data(db, last["exchange"], last["time"])
+            result = dict(
+                strategies=strategies(bars, x.holding, index), benchmarkSource=benchmark
+            )
         state = "Evaluated"
     except (ValueError, ImportError, ArithmeticError) as error:
         result = dict(

@@ -1,9 +1,11 @@
+import { Performance, type Cohort } from "./performance";
 import { PanelStudy } from "./panel-study";
 import { useState } from "react";
 import { useResource, fmt, type Equity } from "./intel-data";
 import { at, request, Table, money, pct } from "./ui";
 
 type Metrics = {
+  cohorts?: Cohort[];
   netPct: number;
   winRate: number;
   closed: number;
@@ -21,6 +23,7 @@ type Metrics = {
   open: boolean;
 };
 type Trial = {
+  benchmarkSource?: { key: string; received: string };
   id: number;
   kind: string;
   holding: number;
@@ -44,6 +47,7 @@ export function Experiments({ item }: { item: Equity }) {
   const [hold, choose] = useState(5),
     [revision, bump] = useState(0),
     [selected, select] = useState(0),
+    [rule, setRule] = useState(0),
     [pending, wait] = useState(false),
     [issue, show] = useState("");
   const { data, error } = useResource<Trial[]>(
@@ -51,6 +55,7 @@ export function Experiments({ item }: { item: Equity }) {
     revision,
   );
   const t = data?.find((r) => r.id === selected) || data?.[0];
+  const strategy = t?.strategies?.[rule] || t?.strategies?.[0];
   async function run(kind: string) {
     wait(true);
     show("");
@@ -177,6 +182,37 @@ export function Experiments({ item }: { item: Equity }) {
                   h.open ? "Yes" : "No",
                 ])}
               />
+              {strategy?.holdout.cohorts && (
+                <details>
+                  <summary>Holdout results by market regime</summary>
+                  <div className="row">
+                    <label>
+                      Strategy{" "}
+                      <select
+                        value={strategy.name}
+                        onChange={(e) => setRule(e.target.selectedIndex)}
+                      >
+                        {t.strategies.map((r) => (
+                          <option key={r.name} value={r.name}>
+                            {r.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <p>
+                    {t.benchmarkSource
+                      ? t.benchmarkSource.key +
+                        " · Upstox · received " +
+                        t.benchmarkSource.received
+                      : "No aligned benchmark available."}{" "}
+                    Trend compares the last 20 benchmark returns with their
+                    volatility. Volatility compares those 20 sessions with the
+                    previous 60. Missing observations stay unclassified.
+                  </p>
+                  <Performance groups={strategy.holdout.cohorts} />
+                </details>
+              )}
               <details>
                 <summary>Rule definitions and benchmark</summary>
                 <p>

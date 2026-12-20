@@ -46,6 +46,8 @@ with sync_playwright() as pw:
     expect(page.get_by_role("columnheader", name="Base Brier")).to_be_visible()
     click("Compare strategies")
     expect(page.get_by_text("Relative strength", exact=True).first).to_be_visible()
+    page.get_by_text("Holdout results by market regime").click()
+    expect(page.get_by_role("columnheader", name="Net at double fees")).to_be_visible()
     click("Research")
     page.locator(".choices button:not(.active):enabled").first.click()
     click("Run study")

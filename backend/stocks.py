@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field, SecretStr
 
 from . import company, evidence, outlook, provider, sources
 from . import store as st
-from .intel import outcomes, structure
+from .intel import attribution, outcomes, structure
 from .live import stream
 from .technical import indicators
 
@@ -265,7 +265,12 @@ def timeline(before: int = Query(default=2**62, ge=1)):
             json.loads(r[0])
             for r in db.execute("select body from daily order by day desc limit 30")
         ]
-    return dict(events=events, reviews=reviews, daily=daily)
+    return dict(
+        events=events,
+        reviews=reviews,
+        daily=daily,
+        cohorts=attribution.review_groups(reviews),
+    )
 
 
 def cycle(name, interval, action):
