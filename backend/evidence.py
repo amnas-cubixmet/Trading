@@ -378,7 +378,13 @@ def statements(db, key, asof):
         obj = json.loads(raw)
         if instant(obj["retrieved"]) > asof:
             continue
-        if part in ("income-statement", "annual", "balance-sheet"):
+        if part in (
+            "income-statement",
+            "annual",
+            "balance-sheet",
+            "cash-flow",
+            "share-holdings",
+        ):
             for cell in obj["data"]:
                 metric = (part, cell["period"], cell["unit"], cell["metric"])
                 v = cell["value"]
@@ -392,7 +398,13 @@ def statements(db, key, asof):
                 facts[metric] = v
         latest[part] = obj
     if issues:
-        for part in ("income-statement", "annual", "balance-sheet"):
+        for part in (
+            "income-statement",
+            "annual",
+            "balance-sheet",
+            "cash-flow",
+            "share-holdings",
+        ):
             if part in latest:
                 latest[part]["data"] = [
                     cell

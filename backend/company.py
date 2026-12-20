@@ -30,18 +30,40 @@ def valid_number(x):
     return type(x) in (int, float) and math.isfinite(x)
 
 
+HOLDERS = {"promoters", "fii", "other_dii", "mutual_funds", "retail_and_other"}
+
+
 def parse_report(data, part, stamp):
-    if data.get("type") != "consolidated" or data.get("units_in") != "crore":
-        raise ValueError("Unexpected statement scope or unit")
+    if part == "share-holdings":
+        lines, unit = data, "percent"
+    else:
+        if data.get("type") != "consolidated" or data.get("units_in") != "crore":
+            raise ValueError("Unexpected statement scope or unit")
+        field = {
+            "income-statement": "income_statement",
+            "balance-sheet": "full_statement",
+            "cash-flow": "cash_flow",
+        }[part]
+        if part == "cash-flow" and data.get("time_period") != "yearly":
+            raise ValueError("Unexpected cash flow period")
+        lines, unit = data.get(field, []), "crore"
     result = []
     seen = {}
-    for line in data.get(
-        "income_statement" if part == "income-statement" else "full_statement", []
-    ):
+    for line in lines:
         label = line.get("category") or line.get("particular", "")
-        if label not in ("revenue", "net_profit", "operating_profit") and not re.search(
+        if part == "income-statement" and label not in (
+            "revenue",
+            "net_profit",
+            "operating_profit",
+        ):
+            continue
+        if part == "balance-sheet" and not re.search(
             r"\b(debt|borrowings)\b", label, re.I
         ):
+            continue
+        if part == "cash-flow" and label != "operating":
+            continue
+        if part == "share-holdings" and label not in HOLDERS:
             continue
         for row in line["history"][:4]:
             value = row.get("value")
@@ -56,8 +78,14 @@ def parse_report(data, part, stamp):
             ):
                 raise ValueError("Invalid or future reporting period")
             change = row.get("change")
-            if not valid_number(value) or (
-                change is not None and not valid_number(change)
+            if isinstance(change, str) and re.fullmatch(
+                r"[+-]?[0-9]+(?:\.[0-9]+)?%", change
+            ):
+                change = float(change[:-1])
+            if (
+                not valid_number(value)
+                or (unit == "percent" and not 0 <= value <= 100)
+                or (change is not None and not valid_number(change))
             ):
                 raise ValueError("Invalid financial metric")
             key = (label, period)
@@ -72,7 +100,7 @@ def parse_report(data, part, stamp):
                     period=period,
                     value=value,
                     change=change,
-                    unit=data["units_in"],
+                    unit=unit,
                 )
             )
     return result
@@ -125,6 +153,8 @@ def retrieve(item, token, cancel=None):
         "annual": "?type=consolidated&time_period=yearly",
         "key-ratios": "",
         "balance-sheet": "?type=consolidated&fs=true",
+        "cash-flow": "?type=consolidated",
+        "share-holdings": "",
         "corporate-actions": "",
         "news": "",
     }

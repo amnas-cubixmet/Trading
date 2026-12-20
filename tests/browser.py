@@ -125,7 +125,7 @@ with sync_playwright() as pw:
     click("Finish replay")
     click("1D")
     click("Advanced Scans")
-    expect(page.get_by_text("794 tested configurations", exact=False)).to_be_visible()
+    expect(page.get_by_text("800 tested configurations", exact=False)).to_be_visible()
     page.get_by_label("Scan formula").fill("close > 0 AND NOT (volume < 0)")
     click("Run scan")
     expect(page.get_by_text("1 matches · 1 covered")).to_be_visible()

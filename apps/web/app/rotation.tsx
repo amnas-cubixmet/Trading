@@ -349,6 +349,28 @@ export function Fundamentals({
             ])}
           />
         )}
+        <h3>Cash flow and ownership</h3>
+        {f.observations.length ? (
+          <>
+            <Table
+              head="Measure|Period|Reported|Prior|Change|Unit"
+              rows={f.observations.map((x) => [
+                x.metric.replaceAll("_", " "),
+                x.period,
+                fmt(x.value),
+                fmt(x.prior),
+                fmt(x.change),
+                x.unit === "percent" ? "% · change in points" : "₹ crore",
+              ])}
+            />
+            <small>
+              Operating cash compares annual periods. Ownership compares
+              consecutive quarters. Missing comparisons are omitted from scans.
+            </small>
+          </>
+        ) : (
+          <p>DATA UNAVAILABLE</p>
+        )}
         {Object.entries(f.sources).map(([k, r]) => (
           <p key={k}>
             <a target="_blank" rel="noreferrer" href={r.url}>

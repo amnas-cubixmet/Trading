@@ -96,6 +96,52 @@ def number(raw, percent):
     return x if math.isfinite(x) else None
 
 
+def supplement(company, now, values):
+    # Never align to the price chart date or silently compare skipped quarters.
+    observations = []
+    for part, unit, frequency in (
+        ("share-holdings", "percent", 3),
+        ("cash-flow", "crore", 12),
+    ):
+        cells = company.get(part, {}).get("data", [])
+        if not cells:
+            continue
+        months = {}
+        for cell in cells:
+            if cell["unit"] != unit:
+                continue
+            dt = datetime.strptime(cell["period"], "%b %Y")
+            month = dt.year * 12 + dt.month
+            months.setdefault(month, {})[cell["metric"]] = cell["value"]
+        if not months:
+            continue
+        last = max(months)
+        if not 0 <= now.year * 12 + now.month - last <= (6 if frequency == 3 else 18):
+            continue
+        for metric, value in months[last].items():
+            prior = months.get(last - frequency, {}).get(metric)
+            change = round(value - prior, 4) if prior is not None else None
+            if metric == "operating":
+                values["operating_cash"] = value
+                if prior is not None:
+                    values["prior_cash"] = prior
+            elif change is not None:
+                values[metric + "_change"] = change
+            observations.append(
+                dict(
+                    metric=metric,
+                    period=datetime((last - 1) // 12, (last - 1) % 12 + 1, 1).strftime(
+                        "%b %Y"
+                    ),
+                    value=value,
+                    prior=prior,
+                    change=change,
+                    unit=unit,
+                )
+            )
+    return observations
+
+
 def quality(company, conflicts, now):
     annual = company.get("annual", {})
     ratios = company.get("key-ratios", {})
@@ -108,16 +154,18 @@ def quality(company, conflicts, now):
         sources={
             k: dict(url=r.get("source"), retrieved=r["retrieved"])
             for k, r in company.items()
-            if k in ("annual", "key-ratios", "profile")
+            if k in ("annual", "key-ratios", "profile", "cash-flow", "share-holdings")
         },
         reason="INSUFFICIENT EVIDENCE",
         values={},
         periods=[],
+        observations=[],
         checks={},
     )
     if conflicts:
         return dict(result, reason="CONFLICTING REPORTS")
     values = result["values"]
+    result["observations"] = supplement(company, now, values)
     if (
         ratios
         and not 0

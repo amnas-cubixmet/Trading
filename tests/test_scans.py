@@ -70,7 +70,7 @@ def test_unique_registry():
     assert (
         len(scans.BUILTINS)
         == len({r["formula"] for r in scans.BUILTINS.values()})
-        == 794
+        == 800
     )
     assert all(r["timeframe"] == "1D" for r in scans.BUILTINS.values())
 

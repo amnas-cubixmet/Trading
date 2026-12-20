@@ -15,6 +15,7 @@ upper_band lower_band prior_upper prior_lower vwap gap change return5 return21 r
 atr_pct relative_volume turnover_cr adx volatility20 volatility60 range_pct close_location
 excess sector_excess momentum quality revenue_growth profit_growth margin margin_change roe roce pe sector_pe pb
 sector_roe sector_roce sector_pb net_margin earnings_years positive_years
+promoters_change fii_change mutual_funds_change retail_and_other_change other_dii_change operating_cash prior_cash
 """.split()
 ) | {"p_" + name for name in NAMES}
 OPS = {
@@ -291,6 +292,42 @@ FILTERS = [
     ("value", "Positive P/E below sector", "pe > 0 AND pe < sector_pe"),
 ]
 SINGLE = [
+    (
+        "promoters",
+        "Shareholding",
+        "Promoters raised stake in latest quarter",
+        "promoters_change > 0",
+    ),
+    (
+        "institutions",
+        "Shareholding",
+        "Foreign institutions and mutual funds both added",
+        "fii_change > 0 AND mutual_funds_change > 0",
+    ),
+    (
+        "domestic",
+        "Shareholding",
+        "Domestic institutions added while foreign stake fell",
+        "other_dii_change > 0 AND fii_change < 0",
+    ),
+    (
+        "ownership",
+        "Shareholding",
+        "Retail and other stake rose as promoters reduced",
+        "retail_and_other_change > 0 AND promoters_change < 0",
+    ),
+    (
+        "cash_turn",
+        "Cash flow",
+        "Operating cash turned positive",
+        "operating_cash > 0 AND prior_cash < 0",
+    ),
+    (
+        "cash_drop",
+        "Cash flow",
+        "Positive operating cash deteriorated year on year",
+        "operating_cash > 0 AND operating_cash < prior_cash",
+    ),
     (
         "golden",
         "Moving averages",

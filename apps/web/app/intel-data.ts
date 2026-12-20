@@ -41,6 +41,14 @@ export type Financial = {
   reason: string;
   checks: Record<string, boolean>;
   sources: Record<string, { url: string; retrieved: string }>;
+  observations: {
+    metric: string;
+    period: string;
+    value: number;
+    prior: number;
+    change: number;
+    unit: string;
+  }[];
   periods: {
     period: string;
     revenue?: number;
