@@ -25,3 +25,9 @@ Only the highest ranked eligible fresh stock can enter. All cash books must pass
 ### Audit and learning
 
 Paper Trades shows original evidence, precheck, strategy, costs, position changes and reductions. Reviews aggregate completed trades by date. Research can evaluate a subsequent daily history for the same instrument. That daily study cannot validate the minute strategy or deploy its findings. Scan archives store the input manifest and rule. Daily forecasts preserve their first computed record by version. Experiment trials store both successful calculations and insufficient-data results. No external AI service or broker execution system receives account records.
+
+### Performance by original market conditions
+
+[Attribution](../backend/intel/attribution.py) joins each daily result to the benchmark on the original signal date. It uses 81 consecutive aligned closes. A missing index observation clears the window. The latest 20 log returns are summed and compared with one population standard deviation of those returns times the square root of 20. The upper and lower thresholds separate Rising, Range and Falling. Recent volatility is compared with that of the previous 60 returns. Incomplete labels are counted separately. Strategies → Compare strategies displays results for the chosen rule's final block.
+
+Paper Trades groups the latest 50 completed reviews by version, minute regime and relative volume below or at least one, using the stored entry evidence. Missing fields retain their own group. Each group shows the underlying count, net winners and losers, fees, net expectancy, fee reversals and results if the same fills incurred twice the fees. The fee-only stress keeps prices and quantities unchanged. An open position contributes no closed result. Partial reductions contribute one trade on final exit. Trigger counts use the last reduction. No group selects or retrains a strategy. See [tests](../tests/test_attribution.py).

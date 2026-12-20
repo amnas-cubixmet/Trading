@@ -13,3 +13,7 @@ The [registry](../backend/sources.py) pins allowed origins. Its local switches c
 The reaction study compares completed sessions before and after an event, excludes its publication session, and reports volume and volatility changes where history permits. It measures association. Replay cannot access later disclosures, and the live evidence gate only admits records already published and retrieved by decision time. The existing strategy is technical. A missing news item alone cannot veto that strategy. Relevant conflicts can. A future rule requiring news must pass the stricter evidence check.
 
 Coverage is bounded by the enabled feed, polling frequency and entry cap. Traceable investor-relations crawling, transcript extraction, independent editorial verification, full subsidiary mapping and reliable material-update detection remain open. Never infer a filing timestamp, business segment, financial number or guidance from a headline.
+
+## Optional language interpretation
+
+[Offline financial BERT](FINBERT_INTEGRATION.md) reads only qualifying, attributed current exchange publications for the selected company. It preserves the reference, source clock and model digest. A label describes wording. It cannot authenticate a statement, infer an earnings period, promote a source, qualify a strategy or suppress a risk veto. The [runtime test](../tests/optional_lab.py) used disposable untrained weights and validated the loader and evidence contract only. Trained inference is blocked pending a permitted local checkpoint.

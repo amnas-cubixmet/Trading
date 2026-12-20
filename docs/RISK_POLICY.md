@@ -24,3 +24,9 @@ This is a single-user paper application. Real-money execution, leverage, cash tr
 ## Threat review
 
 Broker credentials stay in memory. Enter them only in the local interface. Use the read-only scope and disable Ollama cloud features. Scans use a bounded numeric interpreter, never Python evaluation. CSV string fields receive spreadsheet formula protection. Publisher text is untrusted. The Stock AI endpoint sends bounded derived information to installed models on loopback and validates structured replies. The local database, backups, endpoints and CSV files rely on OS privacy and disk security. Contracts cannot enter the cash directory. Stream stability, entitlement, slippage assumptions and financial suitability have no independent certification.
+
+## Review branch safeguards
+
+The [cash-guard.2 check](PAPER_EXECUTION.md) includes estimated entry and exit costs, slippage and adverse tick rounding in the position budget. It caps completed buy entries at five per IST day. A partial purchase consumes one entry. An invalid or future fill timestamp blocks further admission. The minute deadline and quote age both constrain entry. Disconnection invalidates proposals. A held position still needs a verified executable book for any reduction.
+
+Before rearming, the simulator reconstructs each purchase, partial sale, open cost basis and completed result using the ordered execution history. It rejects a mismatched order instrument even if the cash total agrees. The [restart test](../tests/test_stocks.py) covers this failure. The current rule uses a fixed version and configuration allowlist. That check establishes software identity only. It cannot establish strategy profitability. There is no automatic model promotion, real-money route or independent live performance sample.

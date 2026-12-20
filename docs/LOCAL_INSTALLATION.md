@@ -39,3 +39,38 @@ In another terminal in the repository run `npm --prefix apps/web start`. Open [T
 5. To verify a live session, leave paper disarmed and check the worker, market status and clocks. Run `python -m scripts.verify_feed --seconds 60` with the virtual environment's Python during an eligible session. This samples the local API only. A pass establishes just that observation window. See [risk controls](RISK_POLICY.md) before arming simulated execution.
 
 Closing the browser does not stop the backend. Sleep, shutdown or loss of internet can interrupt it. Keep the workstation private. Read [storage and upgrades](DATA_PROVENANCE.md) before restoring data.
+
+## Optional Pro research
+
+The normal application includes Strategies → Compare stocks. First import at least three same-venue cash histories spanning the complete benchmark period. Refresh the corresponding index in Momentum. Use a one- or five-session horizon first. When there is too little aligned history the recorded study explains why. Reopen the same stock to inspect saved trials. [Research design](QUANTITATIVE_ARCHITECTURE.md) explains the separation from trading.
+
+The commands below are optional for a **separate** Python 3.12 Linux x86-64 virtual environment outside the repository. Point TRADING_HOME at the same private directory. Stop heavy training before arming a market session. Install only the group you need. Some upstream packages advertise unrelated notebook, remote tracking or broker dependencies. The selective installation below is only for the tested import paths. A full upstream install is outside this profile. The selective installations omit some declared upstream packages, so `pip check` may report unmet dependencies even when the adapter tests pass. Keep this environment separate from the regular workstation.
+
+```sh
+python3.12 -m venv "$HOME/trading-research"
+. "$HOME/trading-research/bin/activate"
+python -m pip install -r requirements.txt
+python -m pip install scipy==1.17.0 pandas==2.2.3
+python -m scripts.prolab list
+```
+
+For the Qlib and boosted-tree comparison use
+
+```sh
+python -m pip install xgboost-cpu==3.4.1 lightgbm==4.7.0 pyyaml filelock redis dill fire ruamel.yaml python-redis-lock tqdm pymongo loguru pydantic-settings pyarrow requests cloudpickle cachetools
+python -m pip install --no-deps pyqlib==0.9.7
+```
+
+For the allocation environment use
+
+```sh
+python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.9.1+cpu
+python -m pip install gymnasium==1.4.0 stable-baselines3==2.9.2 matplotlib
+python -m pip install --no-deps finrl==0.3.7
+```
+
+For local financial BERT use the CPU PyTorch installation above and `python -m pip install transformers==5.27.1 safetensors`. No model download is part of setup. Review [licences](DEPENDENCY_LICENCES.md) first. See [Qlib](QLIB_INTEGRATION.md), [FinRL](FINRL_RESEARCH.md) and [financial BERT](FINBERT_INTEGRATION.md) for commands and limitations. If all groups are installed, run `python -m pytest tests/optional_lab.py -q` to exercise the optional paths without external data or trained weights.
+
+## Upgrading and recovery
+
+Back up the existing data directory before upgrading. Start once with the new backend to create missing schema objects. Leave old snapshots and forecasts intact. Off-session backups rotate seven weekday slots under the private data directory. Manual backups use distinct names. To recover, shut down both services, preserve the entire current directory including any WAL files, and restore a checked snapshot as verified.db into a fresh private data directory. Preserve Parquet separately. Run `python -m backend.store` there with the intended TRADING_HOME before restart. Inspect the restored account and original market records. Connections never rearm automatically.

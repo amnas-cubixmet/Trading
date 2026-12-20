@@ -95,3 +95,5 @@ Each ID has .up and .down variants. Each confirmation adds a suffix and an AND c
 | momentum | Momentum with improving participation | `momentum >= 70 AND relative_volume > 1` |
 
 Pattern IDs use pattern. followed by the detector key. See [Pattern recognition](PATTERN_RECOGNITION.md).
+
+The comparative panel has separate controls under Strategies. It compares stocks over purged historical windows and never increments the scan inventory. A measured attempt with insufficient coverage stays in the research history. See [panel design](QLIB_INTEGRATION.md).

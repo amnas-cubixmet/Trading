@@ -10,6 +10,12 @@ Read the [feature completion matrix](docs/FEATURE_COMPLETION_MATRIX.md), [local 
 
 See the [methodology and audit](docs/terminal.md), [verification record](docs/verification.md), [provider notes](docs/providers.md) and [security policy](SECURITY.md).
 
+## Pro research and audit
+
+The [master specification](docs/MASTER_FEATURE_SPEC.md) maps the 16 research and safety categories to 202 review items. Check [current limitations](docs/KNOWN_LIMITATIONS.md) before enabling any simulation. The [architecture](docs/QUANTITATIVE_ARCHITECTURE.md), [skills](docs/SKILL_REGISTRY.md), [model registry](docs/MODEL_REGISTRY.md), [patterns](docs/PATTERN_REGISTRY.md), [strategies](docs/STRATEGY_REGISTRY.md) and [accounting rules](docs/PAPER_EXECUTION.md) identify each engine and its authority.
+
+Compare stocks under Strategies after loading aligned histories and the matching index. [Qlib and boosted trees](docs/QLIB_INTEGRATION.md), [FinRL](docs/FINRL_RESEARCH.md) and [offline sentiment](docs/FINBERT_INTEGRATION.md) run separately. Review the [licences](docs/DEPENDENCY_LICENCES.md) and [forecast checks](docs/FORECAST_VALIDATION.md) first. Core installation requires none of those optional packages.
+
 ## Windows quick start
 
 Use Windows x64 with Python 3.12 and the py launcher, Node.js 24 with npm, and Git. In PowerShell run
