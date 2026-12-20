@@ -44,6 +44,7 @@ export function guardFeed(f: Feed, now: number): Feed | undefined {
     return {
       ...r,
       freshness: status,
+      intraday: status === "LIVE" ? r.intraday : undefined,
       eligible: false,
       risk: "BLOCKED",
       action: "REJECT",

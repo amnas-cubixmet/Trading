@@ -9,7 +9,13 @@ type Rule = {
   formula: string;
   inputs: string[];
   timeframe: string;
-  last?: { at: number; day: string; count: number; covered: number };
+  last?: {
+    run: number;
+    at: number;
+    day: string;
+    count: number;
+    covered: number;
+  };
 };
 type Registry = {
   scans: Rule[];
@@ -18,7 +24,14 @@ type Registry = {
   standalone: number;
 };
 type Results = {
+  manifest: string;
+  run: number;
+  benchmark?: { key: string; received: string };
   matches: {
+    digest: string;
+    financialSources: Record<string, { url: string; retrieved: string }>;
+    reportingPeriods: string[];
+    supplementalPeriods: string[];
     symbol: string;
     key: string;
     source: string;
@@ -53,6 +66,13 @@ function csv(r: Results) {
       "receipt",
       "classification",
       "scan",
+      "rule expression",
+      "run",
+      "manifest",
+      "input digest",
+      "company sources and receipts",
+      "annual periods",
+      "supplemental periods",
       ...fields,
     ],
     ...r.matches.map((m) => [
@@ -63,6 +83,13 @@ function csv(r: Results) {
       m.received,
       "HISTORICAL",
       r.rule.id,
+      r.rule.formula,
+      r.run,
+      r.manifest,
+      m.digest,
+      JSON.stringify(m.financialSources),
+      m.reportingPeriods.join(" "),
+      m.supplementalPeriods.join(" "),
       ...fields.map((f) => m.values[f]),
     ]),
   ];
@@ -83,6 +110,9 @@ export function ScanDesk({
     "intelligence/scans?exchange=" + exchange,
     revision,
   );
+  const [onlyHits, hits] = useState(false),
+    [limit, more] = useState(60),
+    [combined, expand] = useState(false);
   const [id, select] = useState("channel20.up"),
     [category, filter] = useState("All"),
     [query, search] = useState(""),
@@ -94,6 +124,7 @@ export function ScanDesk({
   if (!data) return <section>{error || "Reading the registry…"}</section>;
   const items = data.scans.filter(
     (r) =>
+      (!onlyHits || r.last?.count > 0) &&
       (category === "All" || r.category === category) &&
       [r.id, r.description, r.formula]
         .join(" ")
@@ -115,6 +146,7 @@ export function ScanDesk({
         select(r.id);
         edit(undefined);
         filter("Saved");
+        hits(false);
         search("");
         tell("Saved on this computer");
       } else
@@ -144,7 +176,10 @@ export function ScanDesk({
           <select
             aria-label="Scan category"
             value={category}
-            onChange={(e) => filter(e.target.value)}
+            onChange={(e) => {
+              more(60);
+              filter(e.target.value);
+            }}
           >
             {["All", ...new Set(data.scans.map((r) => r.category))].map((c) => (
               <option key={c}>{c}</option>
@@ -154,11 +189,26 @@ export function ScanDesk({
             aria-label="Find scan"
             placeholder="Find a scan"
             value={query}
-            onChange={(e) => search(e.target.value)}
+            onChange={(e) => {
+              more(60);
+              search(e.target.value);
+            }}
           />
         </div>
+        <div className="row">
+          <button
+            aria-pressed={onlyHits}
+            onClick={() => {
+              hits(!onlyHits);
+              more(60);
+            }}
+          >
+            With matches
+          </button>
+          <small>{items.length} rules</small>
+        </div>
         <div className="scan-list">
-          {items.map((r) => (
+          {items.slice(0, limit).map((r) => (
             <button
               key={r.id}
               disabled={pending}
@@ -181,6 +231,9 @@ export function ScanDesk({
               </span>
             </button>
           ))}
+          {items.length > limit && (
+            <button onClick={() => more((v) => v + 60)}>Show more rules</button>
+          )}
           {!items.length && <p>No matching rules.</p>}
         </div>
       </section>
@@ -224,7 +277,7 @@ export function ScanDesk({
               Save scan
             </button>
           </div>
-          <details>
+          <details onToggle={(e) => expand(e.currentTarget.open)}>
             <summary>Combine two scans</summary>
             <select
               disabled={pending}
@@ -239,13 +292,14 @@ export function ScanDesk({
               }}
             >
               <option value="">Add another rule…</option>
-              {items
-                .filter((r) => r.id !== id)
-                .map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.description}
-                  </option>
-                ))}
+              {combined &&
+                items
+                  .filter((r) => r.id !== id)
+                  .map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.description}
+                    </option>
+                  ))}
             </select>
             <p>
               Edit AND to OR, or wrap a comparison in NOT (…). Only fields,
@@ -262,11 +316,35 @@ export function ScanDesk({
             </p>
             <p className="fields">{data.fields.join(" · ")}</p>
           </details>
-          {!result && edited === undefined && rule?.last && (
-            <p>
-              Last run {at(rule.last.at)} IST · {rule.last.count} matches across{" "}
-              {rule.last.covered} covered instruments · session {rule.last.day}
-            </p>
+          {edited === undefined && rule?.last && (
+            <div>
+              <button
+                disabled={pending}
+                onClick={async () => {
+                  wait(true);
+                  tell("");
+                  show(undefined);
+                  try {
+                    show(
+                      await request(
+                        "intelligence/scans/archive/" + rule.last.run,
+                      ),
+                    );
+                  } catch (e) {
+                    tell((e as Error).message);
+                  } finally {
+                    wait(false);
+                  }
+                }}
+              >
+                Inspect recorded run
+              </button>
+              <p>
+                Last run {at(rule.last.at)} IST · {rule.last.count} matches
+                across {rule.last.covered} covered instruments · session{" "}
+                {rule.last.day}
+              </p>
+            </div>
           )}
           {notice && <p role="status">{notice}</p>}
         </section>
@@ -279,6 +357,45 @@ export function ScanDesk({
               HISTORICAL · {result.day} · evaluated {at(result.at)} IST ·{" "}
               {result.unavailable.length} missing inputs
             </small>
+            <details>
+              <summary>Evidence for run #{result.run}</summary>
+              <p className="fields">{result.rule.formula}</p>
+              <small>Frozen input digest · {result.manifest}</small>
+              <p>
+                Prices refer to the session above. Company snapshots reflect the
+                separately dated retrievals below and may postdate that session.
+                Stock links open the latest available chart.
+              </p>
+              {result.benchmark && (
+                <p>
+                  {result.benchmark.key} · Upstox received{" "}
+                  {result.benchmark.received}
+                </p>
+              )}
+              {result.matches.map((r) => (
+                <div key={r.key}>
+                  <p>
+                    {r.key} · {r.source} · {r.exchangeTime} · received{" "}
+                    {r.received}
+                  </p>
+                  <small>Snapshot · {r.digest}</small>
+                  {Object.entries(r.financialSources).map(([label, x]) => (
+                    <p key={label}>
+                      <a href={x.url} target="_blank" rel="noreferrer">
+                        {label}
+                      </a>{" "}
+                      · {x.retrieved}
+                    </p>
+                  ))}
+                  {!!r.reportingPeriods.length && (
+                    <p>Annual · {r.reportingPeriods.join(" / ")}</p>
+                  )}
+                  {!!r.supplementalPeriods.length && (
+                    <p>Other periods · {r.supplementalPeriods.join(" / ")}</p>
+                  )}
+                </div>
+              ))}
+            </details>
             {result.matches.length ? (
               <>
                 <Table

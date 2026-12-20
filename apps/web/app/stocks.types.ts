@@ -148,6 +148,13 @@ export type Quote = Directory & {
   daily?: { open: number; high: number; low: number };
 };
 export type Decision = {
+  received: number;
+  intraday?: {
+    score: number;
+    through: string;
+    change: number;
+    volatility: number;
+  };
   id: number;
   key: string;
   name: string;

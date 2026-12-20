@@ -135,6 +135,13 @@ with sync_playwright() as pw:
     page.get_by_label("Scan name").fill("Covered instruments")
     click("Save scan")
     expect(page.get_by_text("Saved on this computer")).to_be_visible()
+    click("Run scan")
+    expect(page.get_by_text("1 matches · 1 covered")).to_be_visible()
+    with page.expect_response(lambda r: "scans/archive/" in r.url) as recorded:
+        click("Inspect recorded run")
+    assert recorded.value.ok
+    page.get_by_text("Evidence for run #", exact=False).click()
+    expect(page.get_by_text("Frozen input digest", exact=False)).to_be_visible()
     click("Chart Patterns")
     expect(page.get_by_text("25 detectors", exact=False)).to_be_visible()
     expect(page.locator(".plot")).to_have_attribute("data-levels", "2")

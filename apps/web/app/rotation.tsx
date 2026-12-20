@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Table, pct } from "./ui";
+import { Table, pct, at, money } from "./ui";
 import {
   fmt,
   periods,
@@ -381,5 +381,68 @@ export function Fundamentals({
         ))}
       </section>
     </>
+  );
+}
+
+export function Intraday({
+  feed,
+  exchange,
+}: {
+  feed?: Feed;
+  exchange: string;
+}) {
+  const rows =
+    feed?.ranking
+      .filter(
+        (r) =>
+          r.key.startsWith(exchange + "_EQ|") &&
+          r.intraday &&
+          r.freshness === "LIVE" &&
+          feed.quotes.some(
+            (q) => q.key === r.key && q.classification === "LIVE",
+          ),
+      )
+      .sort((a, b) => b.intraday.score - a.intraday.score) || [];
+  const holding = feed?.paper;
+  return (
+    <section>
+      <h2>Intraday momentum · {exchange}</h2>
+      {!rows.length ? (
+        <p>
+          DATA UNAVAILABLE · Requires a fresh Upstox subscription and 35
+          consecutive completed minutes.
+        </p>
+      ) : (
+        <>
+          <small>
+            LIVE · Upstox · Last 21 completed minute changes · core components
+            only. The paper strategy has its own ranking.
+          </small>
+          <Table
+            head="Stock|Score|Change|Minute volatility|Last complete bar begins|Last trade IST|Received IST"
+            rows={rows.map((r) => [
+              r.name,
+              fmt(r.intraday.score),
+              pct(r.intraday.change),
+              pct(r.intraday.volatility),
+              r.intraday.through,
+              at(r.timestamp),
+              at(r.received),
+            ])}
+          />
+        </>
+      )}
+      {holding?.qty > 0 && holding.symbol.startsWith(exchange + "_EQ|") && (
+        <p>
+          Paper holding · {holding.symbol} · {holding.qty} shares ·{" "}
+          {holding.fresh
+            ? "Unrealised " +
+              money(holding.unrealised) +
+              " · equity exposure " +
+              pct((100 * (holding.equity - holding.cash)) / holding.equity)
+            : "Current mark unavailable"}
+        </p>
+      )}
+    </section>
   );
 }

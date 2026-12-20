@@ -201,3 +201,22 @@ def test_fundamental_coverage_and_periods():
     data["profile"]["data"]["sector"] = "General"
     data["key-ratios"]["data"][0]["company"] = "NA"
     assert scores.quality(data, [], now)["score"] is None
+
+
+def test_run_reproduces_without_current_market(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    store.boot()
+    with store.transaction() as db:
+        store.dataset(db, "A", rows(), "test")
+    x = service.Run(formula="close > 0")
+    result = service.run(x)
+    with store.transaction() as db:
+        db.execute("update markets set bars='[]'")
+    assert not service.market()["rows"]
+    archived = service.archived(result["run"])
+    assert archived["matches"] == result["matches"]
+    assert archived["manifest"] == result["manifest"]
+    with store.transaction() as db:
+        db.execute("update scan_inputs set body='{}'")
+    with pytest.raises(ValueError):
+        service.archived(result["run"])

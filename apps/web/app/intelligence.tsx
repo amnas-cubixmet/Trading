@@ -6,7 +6,7 @@ import { ScanDesk } from "./scans";
 import { FormationView } from "./formation-view";
 import { StockReview } from "./stock-review";
 import { Experiments } from "./experiments";
-import { Rotation, Fundamentals, Momentum } from "./rotation";
+import { Rotation, Fundamentals, Momentum, Intraday } from "./rotation";
 
 function current() {
   try {
@@ -181,6 +181,7 @@ export function Intelligence({
           {tab === 21 && <Experiments item={item} />}
         </div>
       )}
+      {tab === 17 && <Intraday feed={feed} exchange={ex} />}
       {tab === 17 && item && (
         <Momentum item={item} market={data} feed={feed} choose={choose} />
       )}

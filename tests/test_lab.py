@@ -268,6 +268,10 @@ def test_live_stream_to_ledger(lab, monkeypatch):
     for i in range(0, 36 * 60 + 1, 2):
         push(i)
     assert len(stream.bars) == 35
+    result = stream.snapshot()["ranking"][0]
+    assert (
+        0 <= result["intraday"]["score"] <= 100 and result["intraday"]["weight"] == 80
+    )
     stream.arm(10000)
     push(2162)
     push(2162)

@@ -328,22 +328,18 @@ def registry(exchange: Literal["NSE", "BSE"] = "NSE"):
     with closing(store.connect()) as db:
         rules = scans.BUILTINS | custom(db)
         history = {}
-        for key, at, day, count, coverage in db.execute(
-            "select rule,at,day,matches,covered from scan_runs where exchange=? and id in (select max(id) from scan_runs where exchange=? group by rule)",
+        for key, at, day, count, coverage, run_id in db.execute(
+            "select rule,at,day,matches,covered,id from scan_runs where exchange=? and id in (select max(id) from scan_runs where exchange=? group by rule)",
             (exchange, exchange),
         ):
-            history[key] = dict(at=at, day=day, count=count, covered=coverage)
+            history[key] = dict(
+                at=at, day=day, count=count, covered=coverage, run=run_id
+            )
     return dict(
         scans=[dict(r, last=history.get(k)) for k, r in rules.items()],
         fields=sorted(scans.FIELDS),
         builtins=len(scans.BUILTINS),
-        standalone=sum(
-            k.count(".") < 2
-            and not k.startswith("pattern.")
-            or k.startswith("pattern.")
-            and k.count(".") == 1
-            for k in scans.BUILTINS
-        ),
+        standalone=sum(k.count(".") < 2 for k in scans.BUILTINS),
     )
 
 
@@ -386,6 +382,12 @@ def evaluate(rule, market):
                 dict(
                     key=r["key"],
                     symbol=r["symbol"],
+                    digest=r["digest"],
+                    financialSources=r["financial"]["sources"],
+                    reportingPeriods=[c["period"] for c in r["financial"]["periods"]],
+                    supplementalPeriods=sorted(
+                        {c["period"] for c in r["financial"].get("observations", [])}
+                    ),
                     source=r["source"],
                     day=r["day"],
                     received=r["received"],
@@ -410,7 +412,7 @@ def freeze(db, market):
 
 
 def record(db, rule, market, result, stamp, manifest):
-    db.execute(
+    return db.execute(
         "insert into scan_runs(rule,exchange,at,day,formula,matches,covered,manifest) values(?,?,?,?,?,?,?,?)",
         (
             rule["id"],
@@ -422,6 +424,44 @@ def record(db, rule, market, result, stamp, manifest):
             result["covered"],
             manifest,
         ),
+    ).lastrowid
+
+
+@router.get("/scans/archive/{run_id}")
+def archived(run_id: int):
+    """Reproduce a specific run using only its frozen observed inputs."""
+    with closing(store.connect()) as db:
+        item = db.execute(
+            """
+        select rule,at,formula,day,exchange,matches,covered,manifest,body
+        from scan_runs join scan_inputs on manifest=digest where id=?
+        """,
+            (run_id,),
+        ).fetchone()
+    if not item or digest(item[-1]) != item[-2]:
+        raise ValueError("Missing or damaged research record")
+    key, stamp, formula, day, exchange, count, coverage, manifest, raw = item
+    data = json.loads(raw)
+    rule = scans.rule(key, key, "Archive", formula)
+    result = evaluate(rule, data)
+    if (data["day"], data["exchange"], len(result["matches"]), result["covered"]) != (
+        day,
+        exchange,
+        count,
+        coverage,
+    ):
+        raise ValueError("Scan is no longer reproducible")
+    return dict(
+        **result,
+        at=stamp,
+        rule=rule,
+        day=day,
+        exchange=exchange,
+        classification="HISTORICAL",
+        manifest=manifest,
+        run=run_id,
+        skipped=data["skipped"],
+        benchmark=data["benchmark"],
     )
 
 
@@ -441,10 +481,14 @@ def run(x: Run):
     result = evaluate(rule, data)
     stamp = time.time()
     with store.transaction() as db:
-        record(db, rule, data, result, stamp, freeze(db, data))
+        manifest = freeze(db, data)
+        run_id = record(db, rule, data, result, stamp, manifest)
     return dict(
         **result,
         at=stamp,
+        run=run_id,
+        manifest=manifest,
+        benchmark=data["benchmark"],
         rule=rule,
         day=data["day"],
         exchange=x.exchange,

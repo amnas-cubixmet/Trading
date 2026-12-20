@@ -13,6 +13,7 @@ from websockets.sync.client import connect
 from . import company, evidence, review, sources
 from . import store as st
 from .engine import Config, account, execute, signal, submit
+from .intel.scores import momentum
 from .market import features
 from .provider import API, IST, get, now, resolve
 from .quote_pb2 import Packet
@@ -224,6 +225,7 @@ class Window:
         self.bars = []
         self.current = None
         self.evidence = {}
+        self.strength = None
 
     def append(self, q, prev):
         minute = int(q["ltt"] // 60) * 60
@@ -237,6 +239,9 @@ class Window:
             ):
                 self.bars = features((self.bars + [self.current])[-375:], 8, 21)
                 self.evidence = analysis(self.bars)
+                self.strength = (
+                    momentum(self.bars, 21) if len(self.bars) >= 35 else None
+                )
             self.current = dict(
                 time=datetime.fromtimestamp(minute, IST).isoformat(),
                 minute=minute,
@@ -418,6 +423,16 @@ class Stream:
                     else None
                 )
             rows = self.rankings(paper if self.armed else None)
+            # The displayed 0–100 statistic has no input to order selection.
+            for r in rows:
+                window = self.windows.get(r["key"])
+                if (
+                    r["freshness"] == "LIVE"
+                    and window
+                    and window.strength
+                    and window.bars[-1]["minute"] == int(r["timestamp"] // 60) * 60 - 60
+                ):
+                    r["intraday"] = window.strength
             if any(r["eligible"] for r in rows):
                 with st.transaction() as db:
                     for r in rows:

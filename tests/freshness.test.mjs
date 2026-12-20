@@ -20,7 +20,7 @@ function feed(override = {}) {
     entryReady: true,
     quotes: [q, { ...q, key: "B", freshnessMs: 3000 }],
     ranking: [
-      { key: "A", eligible: true },
+      { key: "A", eligible: true, intraday: { score: 67 } },
       { key: "B", eligible: true },
     ],
     paper: { symbol: "A", qty: 1, fresh: true, unrealised: 100 },
@@ -36,6 +36,7 @@ test("Tighter instrument expiry revokes entries and current marks even without a
   assert.equal(stale.quotes[1].classification, "LIVE");
   assert.ok(!stale.entryReady && !stale.ranking.some((r) => r.eligible));
   assert.equal(stale.paper.fresh, false);
+  assert.equal(stale.ranking[0].intraday, undefined);
   assert.equal(stale.paper.unrealised, null);
   assert.equal(guardFeed(stale, 102650), undefined);
 });
