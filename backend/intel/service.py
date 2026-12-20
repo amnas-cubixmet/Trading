@@ -278,6 +278,7 @@ def build(exchange, n=21):
         benchmark=index,
         skipped=skipped,
         total=len(pool),
+        roles=ROLES,
         weights=scores.WEIGHTS,
         version=VERSION,
     )
@@ -501,4 +502,168 @@ def forward(dataset: str):
         day=rows[-1]["time"],
         classification="HISTORICAL",
         tests={n: scores.check_forward(rows, n) for n in scores.HORIZONS},
+    )
+
+
+class Trial(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    dataset: str = Field(min_length=1, max_length=200)
+    holding: int = Field(5, ge=1, le=90, strict=True)
+    kind: Literal["strategies", "models"] = "strategies"
+
+
+@router.post("/experiments")
+def experiment(x: Trial):
+    from .experiments import model_check, strategies
+
+    checksum, bars = stocks.read(x.dataset)
+    last = bars[-1]
+    stamp = time.time()
+    try:
+        if any(history_quality(bars).values()):
+            raise ValueError("Check price gaps and volumes")
+        if x.kind == "models":
+            result = model_check(bars)
+        else:
+            with closing(store.connect()) as db:
+                index, _ = index_data(db, last["exchange"], last["time"])
+            result = dict(strategies=strategies(bars, x.holding, index))
+        state = "Evaluated"
+    except (ValueError, ImportError, ArithmeticError) as error:
+        result = dict(
+            problem=str(error) if isinstance(error, ValueError) else "DATA UNAVAILABLE"
+        )
+        state = "Insufficient evidence"
+    body = dict(
+        **result,
+        provider=last["provider"],
+        instrument=last["instrument"],
+        session=last["time"],
+        classification="HISTORICAL",
+        created=stamp,
+        digest=checksum,
+        outcome=state,
+    )
+    with store.transaction() as db:
+        trial = db.execute(
+            "insert into research_trials(at,kind,digest,holding,outcome,body) values(?,?,?,?,?,?)",
+            (
+                stamp,
+                x.kind,
+                checksum,
+                x.holding if x.kind == "strategies" else None,
+                state,
+                json.dumps(body, allow_nan=False),
+            ),
+        ).lastrowid
+    return dict(id=trial, **body)
+
+
+@router.get("/experiments")
+def recent(dataset: str):
+    checksum, _ = stocks.read(dataset)
+    with closing(store.connect()) as db:
+        return [
+            dict(id=k, kind=kind, holding=hold, **json.loads(raw))
+            for k, kind, hold, raw in db.execute(
+                "select id,kind,holding,body from research_trials where digest=? order by id desc limit 20",
+                (checksum,),
+            )
+        ]
+
+
+ROLES = (
+    "Technical analysis",
+    "Fundamentals",
+    "News evidence",
+    "Chart patterns",
+    "Sector research",
+    "Quantitative review",
+    "Strategy research",
+    "Statistical validation",
+    "Counterargument",
+    "Trade explanation",
+    "Research summary",
+)
+
+
+class Explain(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    dataset: str = Field(min_length=1, max_length=200)
+    models: list[str] = Field(min_length=1, max_length=3)
+    role: str = Field(max_length=60)
+
+
+@router.post("/explain")
+def explain(x: Explain):
+    from ..lab.jobs import advisors
+    from ..research import Ollama
+
+    if x.role not in ROLES:
+        raise ValueError("Unknown review role")
+    item = stocks.detail(x.dataset)
+    rows = build(item["exchange"])["rows"]
+    row = next((r for r in rows if r["digest"] == item["session"]), None)
+    if not row:
+        raise ValueError("Insufficient evidence")
+    # Only bounded derived facts and internal enums. Never send headlines,
+    # document text, private positions or free-form prompts to a model.
+    facts = dict(
+        technical=item["technical"],
+        conditions=item["checks"],
+        validation=item["validation"],
+        momentum=row["momentum"],
+        quality=row["financial"]["checks"],
+        status=item["group"],
+        formations=[r["id"] for r in row["patterns"]],
+        verifiedToday=len(item["news"]["today"]),
+    )
+    if not advisors.acquire(False):
+        raise ValueError("Local review already in progress")
+    reports = []
+    try:
+        client = Ollama()
+        try:
+            for model, role in zip(
+                dict.fromkeys(x.models),
+                dict.fromkeys(
+                    (
+                        x.role,
+                        "Counterargument",
+                        "Statistical validation",
+                        "Research summary",
+                    )
+                ),
+            ):
+                start = time.monotonic()
+                try:
+                    output = client.review(model, dict(role=role, **facts))
+                    audit = client.audit(model, item["technical"])
+                    if audit["matched"] != 3:
+                        raise ValueError("Facts mismatch")
+                    result = dict(**output.model_dump(), audit=audit)
+                except Exception:
+                    result = dict(problem="INSUFFICIENT EVIDENCE")
+                reports.append(
+                    dict(
+                        role=role,
+                        model=model,
+                        seconds=round(time.monotonic() - start, 2),
+                        **result,
+                    )
+                )
+        finally:
+            client.client.close()
+    finally:
+        advisors.release()
+    return dict(
+        at=provider.now().isoformat(),
+        instrument=row["key"],
+        source=row["source"],
+        through=row["day"],
+        classification="HISTORICAL",
+        digest=row["digest"],
+        evidence=facts,
+        reports=reports,
+        conclusion="Research only",
     )

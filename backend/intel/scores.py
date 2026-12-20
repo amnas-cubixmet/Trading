@@ -118,6 +118,13 @@ def quality(company, conflicts, now):
     if conflicts:
         return dict(result, reason="CONFLICTING REPORTS")
     values = result["values"]
+    if (
+        ratios
+        and not 0
+        <= (now - datetime.fromisoformat(ratios["retrieved"])).total_seconds()
+        <= 30 * 86400
+    ):
+        ratios = {}
     for r in ratios.get("data", []):
         name = r["metric"]
         if name not in ("P/E", "P/B", "ROE", "ROCE"):
@@ -152,6 +159,8 @@ def quality(company, conflicts, now):
         or dates[0].year - dates[1].year != 1
     ):
         return result
+    if (now.year - dates[0].year) * 12 + now.month - dates[0].month > 18:
+        return dict(result, reason="Annual results need refresh")
     a, b = [periods[d] for d in dates[:2]]
     if any(x.get("revenue", 0) <= 0 or "net_profit" not in x for x in (a, b)):
         return result
@@ -174,14 +183,8 @@ def quality(company, conflicts, now):
         return dict(
             result, reason="Missing sector or unsupported financial-sector accounting"
         )
-    if (
-        (now.year - dates[0].year) * 12 + now.month - dates[0].month > 18
-        or not ratios
-        or not 0
-        <= (now - datetime.fromisoformat(ratios["retrieved"])).total_seconds()
-        <= 30 * 86400
-    ):
-        return dict(result, reason="Annual results or ratios need refresh")
+    if not ratios:
+        return dict(result, reason="Key ratios need refresh")
     if (
         not all(
             k in values

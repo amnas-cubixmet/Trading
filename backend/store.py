@@ -111,6 +111,7 @@ def boot():
         create table if not exists daily(day text primary key,body text);
         create table if not exists benchmarks(instrument text,received text,digest text,body text,primary key(instrument,received));
         create table if not exists custom_scans(key text primary key,name text,formula text,created real);
+        create table if not exists research_trials(id integer primary key,at real,kind text,digest text,holding integer,outcome text,body text);
         create table if not exists scan_inputs(digest text primary key,body text);
         create table if not exists scan_runs(id integer primary key,rule text,exchange text,at real,day text,formula text,matches integer,covered integer,manifest text);
         create index if not exists run_rule on scan_runs(exchange,rule,id);

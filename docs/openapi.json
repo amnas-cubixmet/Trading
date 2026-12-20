@@ -387,6 +387,38 @@
         "title": "Experiment",
         "type": "object"
       },
+      "Explain": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Dataset",
+            "type": "string"
+          },
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Models",
+            "type": "array"
+          },
+          "role": {
+            "maxLength": 60,
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dataset",
+          "models",
+          "role"
+        ],
+        "title": "Explain",
+        "type": "object"
+      },
       "Extension": {
         "properties": {
           "symbol": {
@@ -597,6 +629,38 @@
           "token"
         ],
         "title": "Subscription",
+        "type": "object"
+      },
+      "Trial": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Dataset",
+            "type": "string"
+          },
+          "holding": {
+            "default": 5,
+            "maximum": 90.0,
+            "minimum": 1.0,
+            "title": "Holding",
+            "type": "integer"
+          },
+          "kind": {
+            "default": "strategies",
+            "enum": [
+              "strategies",
+              "models"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dataset"
+        ],
+        "title": "Trial",
         "type": "object"
       },
       "ValidationError": {
@@ -1074,6 +1138,122 @@
           }
         },
         "summary": "Refresh Index",
+        "tags": [
+          "Quantitative intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/experiments": {
+      "get": {
+        "operationId": "recent_api_v1_intelligence_experiments_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "dataset",
+            "required": true,
+            "schema": {
+              "title": "Dataset",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recent",
+        "tags": [
+          "Quantitative intelligence"
+        ]
+      },
+      "post": {
+        "operationId": "experiment_api_v1_intelligence_experiments_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Trial"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Experiment",
+        "tags": [
+          "Quantitative intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/explain": {
+      "post": {
+        "operationId": "explain_api_v1_intelligence_explain_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Explain"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Explain",
         "tags": [
           "Quantitative intelligence"
         ]

@@ -36,6 +36,8 @@ CREATE TABLE notes(at real,session text,note text);
 
 CREATE TABLE preferences(id integer primary key,at integer,name text,value integer);
 
+CREATE TABLE research_trials(id integer primary key,at real,kind text,digest text,holding integer,outcome text,body text);
+
 CREATE TABLE reviews(id integer primary key,day text,body text);
 
 CREATE TABLE scan_inputs(digest text primary key,body text);

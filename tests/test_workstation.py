@@ -93,7 +93,7 @@ def test_next_bar_and_accounting():
 
 def test_partial():
     rows = data()
-    rows[21]["volume"] = 100
+    rows[20]["volume"] = 100
     s = run("T", cfg, rows)
     assert s["fills"][0]["qty"] == 1 and "Partially Filled" in s["orders"][0]["history"]
     assert s["orders"][0]["reason"] == "IOC_REMAINDER"

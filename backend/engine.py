@@ -179,34 +179,37 @@ def execute(s, b, prev, base):
     finish(s, "Filled", order["reason"])
 
 
-def advance(s, rows):
+def advance(s, rows, decide=signal, rule=None):
     i = s["i"]
     if s["status"] in ("Fault", "Stopped", "Complete") or i >= len(rows):
         raise ValueError("Replay locked")
     b = rows[i]
     prev = rows[i - 1] if i else None
     held = s["qty"] > 0
+    # Use the last completed bar as a liquidity proxy. At the opening print,
+    # the current day's total volume is unknown. Never use it for sizing.
+    execution = dict(b, volume=prev["volume"]) if prev else b
     if s["pending"]:
-        execute(s, b, prev, b["open"])
+        execute(s, execution, prev, b["open"])
     elif held:
         if b["low"] <= s["stop"]:
             submit(s, b, "Sell", "STOP")
-            execute(s, b, prev, min(b["open"], s["stop"]))
+            execute(s, execution, prev, min(b["open"], s["stop"]))
         elif b["high"] >= s["target"]:
             submit(s, b, "Sell", "TARGET")
-            execute(s, b, prev, max(b["open"], s["target"]))
+            execute(s, execution, prev, max(b["open"], s["target"]))
     s["exposed"] += int(held or s["qty"] > 0)
     s["equity"] = s["cash"] + s["qty"] * b["close"]
     s["peak"] = max(s["peak"], s["equity"])
     s["drawdown"] = 100 * (s["peak"] - s["equity"]) / s["peak"]
     s["maxDD"] = max(s["drawdown"], s["maxDD"])
     s["curve"].append(dict(time=b["time"], equity=s["equity"], drawdown=s["drawdown"]))
-    s["signal"] = signal(rows, i, s["config"], s["qty"])
+    s["signal"] = decide(rows, i, s["config"], s["qty"])
     s["i"] += 1
     if s["i"] == len(rows):
         s["status"] = "Complete"
     elif s["signal"] in ("Buy", "Sell"):
-        submit(s, b, s["signal"], s["config"]["strategy"])
+        submit(s, b, s["signal"], rule or s["config"]["strategy"])
     if (
         s["cash"] < 0
         or s["qty"] < 0
