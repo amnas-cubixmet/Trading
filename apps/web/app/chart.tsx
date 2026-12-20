@@ -8,7 +8,7 @@ import {
   createSeriesMarkers,
   ColorType,
 } from "lightweight-charts";
-import type { Bar, Fill, Level } from "./stocks.types";
+import type { Bar, Fill, Level, Structure } from "./stocks.types";
 export const chartTime = (value: string | number) =>
   typeof value === "number" ? value + 19800 : value;
 type ChartState = {
@@ -16,6 +16,7 @@ type ChartState = {
   bars: Bar[];
   fills: Fill[];
   levels?: Level[];
+  structure?: Structure;
   qty?: number;
   target?: number;
   stop?: number;
@@ -173,6 +174,52 @@ export function Plot({
         ),
       );
       const visible = new Set(s.bars.map((b) => chartTime(b.time)));
+      p.segments?.forEach((line: any) => p.chart.removeSeries(line));
+      p.segments = [];
+      const trace = (
+        points: { time: string; price: number }[],
+        color: string,
+        dashed: boolean,
+      ) => {
+        if (
+          points.length !== 2 ||
+          points[0].time >= points[1].time ||
+          !s.tick ||
+          points.some((v) => !visible.has(v.time) || v.price % s.tick !== 0)
+        )
+          return;
+        const line = p.chart.addSeries(LineSeries, {
+          color,
+          lineWidth: dashed ? 1 : 2,
+          lineStyle: dashed ? 2 : 0,
+          lastValueVisible: false,
+          priceLineVisible: false,
+          crosshairMarkerVisible: false,
+        });
+        line.setData(
+          points.map((v) => ({ time: v.time, value: v.price / 100 })),
+        );
+        p.segments.push(line);
+      };
+      if (s.structure && s.structure.day === s.bars.at(-1)?.time) {
+        const shape = s.structure;
+        for (const swing of shape.swings) {
+          const color = swing.name === "Demand" ? "#43dbb0" : "#ff967d";
+          trace(swing.points, color, false);
+          if (swing.active)
+            for (const price of [swing.low, swing.high]) {
+              trace(
+                [
+                  { time: swing.confirmed, price },
+                  { time: shape.day, price },
+                ],
+                color,
+                true,
+              );
+            }
+        }
+      }
+      if (el.current) el.current.dataset.segments = String(p.segments.length);
       const levels = (s.levels || []).filter(
         (l) =>
           chartTime(l.time) === chartTime(s.bars.at(-1)?.time) &&

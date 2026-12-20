@@ -78,7 +78,27 @@ export type Statement = {
   retrieved: string;
   data: Record<string, string> | Record<string, string | number>[];
 };
+export type Structure = {
+  day: string;
+  swings: {
+    name: string;
+    low: number;
+    high: number;
+    active: boolean;
+    confirmed: string;
+    pivot: string;
+    points: { time: string; price: number }[];
+  }[];
+  breaks: {
+    direction: string;
+    level: number;
+    origin: string;
+    observed: string;
+    status: string;
+  }[];
+};
 export type Stock = Summary & {
+  structure?: Structure;
   tick: number;
   session: string;
   version: string;

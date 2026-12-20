@@ -40,6 +40,7 @@ export function Instrument({
   const [frame, select] = useState("1D"),
     [chart, setChart] = useState<Frame>(),
     [issue, error] = useState(""),
+    [structure, swings] = useState(false),
     [lines, annotate] = useState(true);
   const [cursor, seek] = useState(0),
     [play, start] = useState(false);
@@ -206,6 +207,15 @@ export function Instrument({
               Levels
             </button>
           )}
+          {daily && a.structure && (
+            <button
+              aria-pressed={structure}
+              className={structure ? "active" : ""}
+              onClick={() => swings(!structure)}
+            >
+              Swing zones
+            </button>
+          )}
           <button
             aria-label="Full screen chart"
             onClick={() =>
@@ -236,6 +246,7 @@ export function Instrument({
               stop: replay?.stop,
               target: replay?.target,
               levels: daily && lines ? a.plan?.levels : [],
+              structure: daily && structure ? a.structure : undefined,
             }}
           />
         ) : (
@@ -255,6 +266,41 @@ export function Instrument({
               {" "}
               <b>SMA 8</b> / <em>SMA 21</em> · Volume
             </span>
+          </div>
+        )}
+        {daily && structure && a.structure && (
+          <div>
+            <p>
+              Solid lines join confirmed swing prices. Dashed zones run from
+              confirmation to the current bar if still intact. These candle
+              ranges do not measure resting orders.
+            </p>
+            {a.structure.swings.length > 0 ? (
+              <Table
+                head="Swing|Pivot|Confirmed|Wick range|Status"
+                rows={a.structure.swings.map((r) => [
+                  r.name,
+                  r.pivot,
+                  r.confirmed,
+                  money(r.low) + " – " + money(r.high),
+                  r.active ? "Intact" : "Inactive",
+                ])}
+              />
+            ) : (
+              <p>INSUFFICIENT EVIDENCE</p>
+            )}
+            {a.structure.breaks.map((r) => (
+              <p key={r.direction}>
+                {r.direction} prior 20-session range · {money(r.level)} ·{" "}
+                {r.origin} · {r.status} on {r.observed}
+              </p>
+            ))}
+            {!a.structure.breaks.length && (
+              <p>
+                No closing break of a prior 20-session range in the last six
+                sessions.
+              </p>
+            )}
           </div>
         )}
         {replay && (

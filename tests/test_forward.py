@@ -177,3 +177,24 @@ def test_reject_depth_or_daily_conflict():
     node.ohlc.bars.add(interval="1d", open=98, high=99, low=96, close=98)
     with pytest.raises(ValueError, match="outside"):
         decode(feed, a, p, 100)
+
+
+def test_price_geometry_confirmation_and_failure():
+    from backend.intel.structure import study
+
+    bars = rows(45)
+    bars[-3].update(low=1800)
+    bars[-9].update(low=1850)
+    low = next(r for r in study(bars, 1)["swings"] if r["name"] == "Demand")
+    assert low["active"] and low["low"] == 1800 and low["confirmed"] == bars[-1]["time"]
+    assert low["points"][0]["price"] == 1850
+    assert not any(
+        s["pivot"] == bars[-3]["time"] for s in study(bars[:-1], 1)["swings"]
+    )
+    assert study(bars, None) is None
+    level = max(b["high"] for b in bars[-22:-2])
+    bars[-2].update(close=level + 5, high=level + 10)
+    bars[-1].update(open=level, low=level - 1, high=level + 3, close=level + 2)
+    assert study(bars, 1)["breaks"][0]["status"] == "Retested"
+    bars[-1].update(close=level - 1)
+    assert study(bars, 1)["breaks"][0]["status"] == "Failed"

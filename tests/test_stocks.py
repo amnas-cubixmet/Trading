@@ -122,8 +122,8 @@ def test_ranked_entry_partial_gap_exit_and_restart(isolated):
     engine.classification = lambda item: states[item["key"]]
     start = int(datetime(2026, 12, 18, 10, tzinfo=provider.IST).timestamp())
 
-    def emit(key, i, price=None, bids=100):
-        engine.clock = lambda: start + i
+    def emit(key, i, price=None, bids=100, delay=0):
+        engine.clock = lambda: start + i + delay
         px = price or 100 + (i // 60) * (0.05 if key == "X" else 0.10)
         engine.update(
             dict(
@@ -148,7 +148,10 @@ def test_ranked_entry_partial_gap_exit_and_restart(isolated):
     emit("Y", 2162)
     assert not engine.snapshot()["entryReady"] and not engine.snapshot()["paper"]["qty"]
     states["X"] = "LIVE"
-    emit("Y", 2163)
+    emit("Y", 2163, delay=4)
+    assert not engine.snapshot()["paper"]["qty"]
+    assert engine.events["Y"]["reason"] == "SIGNAL EXPIRED"
+    emit("Y", 2163.5)
     s = engine.snapshot()["paper"]
     assert s["symbol"] == "Y" and s["qty"] > 1
     states["X"] = "STALE"

@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field, SecretStr
 
 from . import company, evidence, outlook, provider, sources
 from . import store as st
-from .intel import outcomes
+from .intel import outcomes, structure
 from .live import stream
 from .technical import indicators
 
@@ -204,6 +204,7 @@ def detail(dataset: str):
         feeds=health,
         context=context,
         outcomes=outcomes.summary(a["key"]),
+        structure=structure.study(bars, a["tick"]) if not a["issues"] else None,
     )
 
 
