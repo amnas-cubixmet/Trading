@@ -47,3 +47,19 @@ The `GET /feed` response carries the server epoch in seconds as `sampledAt`. The
 Each quote has a maximum age in milliseconds. Trade time is `ltt`, provider tick time is `providerTime`, and local receipt is `received`, all in epoch seconds. Only a streaming quote classified LIVE may populate the live panel. Minute responses must also match the active quote’s opaque window ID. Status records without a quote can omit price and time fields.
 
 An issuer-bound BSE release can include the exchange code, ISIN, directory URL and check time. A publication is eligible for cross-venue evidence only after that check time. A stored order reference also contains the content fingerprint. These fields describe provenance, never execution authority.
+
+## Stock intelligence
+
+These endpoints use the /api/v1/intelligence prefix and existing loopback origin and mutation guards. See [OpenAPI](openapi.json) for accepted request bodies. Error responses carry a detail message. No route in this group arms a live account.
+
+| Method and suffix | Responsibility |
+| --- | --- |
+| GET /intelligence under /api/v1 | Venue snapshot, covered and skipped names, common final date, score components, breadth and rotation. Lookbacks 5, 21, 63, 126 and 252. |
+| POST /benchmark | Fetch a read-only Upstox benchmark by exchange. |
+| GET /patterns and /validation | Geometry events and forward diagnostics by immutable dataset name. |
+| GET /scans | Per-venue registry, required fields and latest coverage and counts. |
+| POST /scans/save and /scans/run | Validate a bounded expression and store or evaluate it. |
+| GET /scans/archive/{run_id} | Check the original input digest and reproduce counts and matches. |
+| POST and GET /experiments | Evaluate strategies or models and retrieve recent trials per historical digest. |
+| POST /explain | Route a limited set of metrics through local model roles and extraction checks. |
+| POST /contracts | Read-only historical chain slice. Supply underlying and optionally expiry and a strike in integer paise. The instrument keys must come from the active provider directory. |
