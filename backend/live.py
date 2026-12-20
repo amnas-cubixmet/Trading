@@ -1,6 +1,7 @@
 """Private read-only Upstox V3 subscription. No broker order transport."""
 
 import json
+import math
 import threading
 import time
 import uuid
@@ -44,6 +45,13 @@ def classify(q, connected, opened, ts, threshold=3):
         return "UNAVAILABLE"
     if not opened:
         return "MARKET CLOSED"
+    if (
+        not all(
+            math.isfinite(t) and t > 0 for t in (ts, q["ltt"], q["received"], threshold)
+        )
+        or q["ltt"] > q["received"]
+    ):
+        return "STALE"
     age = ts - q["ltt"]
     if age < 0 or age > 10 or ts - q["received"] > 5 or q["received"] > ts + 1:
         return "STALE"
@@ -61,6 +69,8 @@ def decode(feed, item, packet, ts):
         and 0 < p.ltt <= packet.ts <= ts * 1000 + 1000
     ):
         raise ValueError("Invalid price clock")
+    if p.ltt > ts * 1000 or getattr(node, "volume", 0) < 0:
+        raise ValueError("Invalid trade time or volume")
     levels = (
         [
             dict(bid=d.bid, ask=d.ask, bidQty=d.bidQty, askQty=d.askQty)
@@ -106,6 +116,7 @@ def decode(feed, item, packet, ts):
         ltp=p.ltp,
         ltt=p.ltt / 1000,
         received=ts,
+        providerTime=packet.ts / 1000,
         previous=p.cp,
         volume=getattr(node, "volume", None),
         change=p.ltp - p.cp,
@@ -264,15 +275,30 @@ class Stream:
         self.events = {}
         self.decision = "NO VALID SIGNAL"
         self.healthy = lambda: False
+        self.reset_metrics()
+
+    def reset_metrics(self):
+        self.last_packet = None
+        self.connected_at = None
+        self.packet_count = self.reconnects = self.duplicates = self.gaps = 0
+        self.failure = None
+
+    def clear_session(self):
+        self.connected = self.armed = False
+        self.status.clear()
+        self.calendar.clear()
+        self.windows.clear()
+        self.events.clear()
+        self.quotes.clear()
+        self.connected_at = self.last_packet = None
+        self.decision = "NO VALID SIGNAL"
 
     def disconnect(self):
         with self.lock:
             self.cancel.set()
-            self.connected = self.armed = False
+            self.clear_session()
+            self.reset_metrics()
             self.info = "Disconnected"
-            self.windows = {}
-            self.events = {}
-            self.quotes = {}
             self.items = []
 
     def start(self, keys, token):
@@ -295,6 +321,10 @@ class Stream:
 
     def classification(self, item):
         exchange = item["exchange"]
+        if not self.connected:
+            return "DISCONNECTED"
+        if exchange + "_EQ" not in self.status:
+            return "UNAVAILABLE"
         return classify(
             self.quotes.get(item["key"]),
             self.connected,
@@ -353,7 +383,7 @@ class Stream:
         with self.lock:
             quotes = [
                 dict(
-                    **self.quotes.get(a["key"], a),
+                    **(self.quotes.get(a["key"], {}) | a),
                     classification=self.classification(a),
                 )
                 for a in self.items
@@ -412,6 +442,21 @@ class Stream:
                         )
             return dict(
                 connection=self.info,
+                transport=dict(
+                    connected=self.connected,
+                    connectedAt=self.connected_at,
+                    lastPacket=self.last_packet,
+                    packets=self.packet_count,
+                    retries=self.reconnects,
+                    duplicates=self.duplicates,
+                    resets=self.gaps,
+                    failure=self.failure,
+                    received=len(self.quotes),
+                    requested=len(self.items),
+                    calendars={k: v.isoformat() for k, v in self.calendar.items()},
+                    segments=self.status.copy(),
+                ),
+                sampledAt=time.time(),
                 armed=self.armed,
                 quotes=quotes,
                 bars=self.bars[-150:],
@@ -477,7 +522,36 @@ class Stream:
             self.armed = True
             self.decision = "WAIT"
 
-    def update(self, q):
+    def consume(self, packet, received):
+        """Process one transport frame under the stream lock, before evaluating any order."""
+        if packet.type == 2:
+            self.status.update(packet.market.status)
+            for item in self.items:
+                if self.status.get(item["exchange"] + "_EQ") != 2:
+                    self.windows.pop(item["key"], None)
+        elif packet.type in (0, 1):
+            # A malformed second quote must not let the first trigger a fill.
+            quotes = [
+                decode(packet.feeds[i["key"]], i, packet, received)
+                for i in self.items
+                if i["key"] in packet.feeds
+            ]
+            pending = [q for q in quotes if self.update(q, defer=True)]
+            if quotes:
+                self.info = (
+                    "Connected · full subscription"
+                    if len(self.quotes) == len(self.items)
+                    else "Connected · partial coverage"
+                )
+            for q in pending:
+                if self.armed:
+                    self.evaluate(q)
+        else:
+            raise ValueError("Unknown packet type")
+        self.last_packet = received
+        self.packet_count += 1
+
+    def update(self, q, defer=False):
         key = q["key"]
         item = next((i for i in self.items if i["key"] == key), None)
         if not item:
@@ -489,6 +563,7 @@ class Stream:
                 and q["ltp"] == prev["ltp"]
                 and q.get("volume") == prev.get("volume")
             ):
+                self.duplicates += 1
                 # A depth-only update can invalidate a prior book, never trigger an order.
                 self.quotes[key] = q
                 return
@@ -515,13 +590,16 @@ class Stream:
             self.armed = False
             self.decision = "REJECT"
             return
-        if prev and q["ltt"] - prev["ltt"] > 3:
+        if prev and q["ltt"] - prev["ltt"] > item.get("freshnessMs", 3000) / 1000:
+            self.gaps += 1
             self.windows.pop(key, None)
             if not self.healthy():
                 self.armed = False
             prev = None
         w = self.windows.setdefault(key, Window())
         w.append(q, prev)
+        if defer:
+            return True
         if self.armed:
             try:
                 self.evaluate(q)
@@ -768,6 +846,7 @@ class Stream:
                         self.calendar = calendar
                         self.status = {}
                         self.connected = True
+                        self.connected_at = time.time()
                         self.info = "Connected · waiting for quotes"
                     ws.send(
                         json.dumps(
@@ -789,36 +868,36 @@ class Stream:
                         ).start()
                         started = True
                     while not cancel.is_set():
-                        packet = Packet.FromString(ws.recv(timeout=12))
+                        raw = ws.recv(timeout=12)
+                        received = time.time()
+                        if datetime.fromtimestamp(received, IST).date() != today:
+                            raise ValueError("Session date changed")
+                        packet = Packet.FromString(raw)
                         with self.lock:
                             if cancel.is_set():
                                 return
-                            if packet.type == 2:
-                                self.status.update(packet.market.status)
-                            for item in items:
-                                if item["key"] in packet.feeds:
-                                    self.update(
-                                        decode(
-                                            packet.feeds[item["key"]],
-                                            item,
-                                            packet,
-                                            time.time(),
-                                        )
-                                    )
-                                    self.info = "Connected · full subscription"
-                                    delay = 2
+                            self.consume(packet, received)
+                            if self.quotes:
+                                delay = 2
             except Exception as e:
                 with self.lock:
                     if cancel.is_set():
                         return
-                    self.connected = self.armed = False
-                    self.windows = {}
-                    self.events = {}
-                    self.quotes = {}
+                    self.clear_session()
+                    # Never include upstream exceptions or authenticated URLs in diagnostics.
+                    self.failure = "Transport or integrity check failed"
+                    if isinstance(e, TimeoutError):
+                        self.failure = "Feed timeout"
+                    elif str(e) == "Session date changed":
+                        self.failure = "Session date changed"
+                    elif str(e) == "Provider HTTP 429":
+                        self.failure = "Rate limited"
+                        delay = 60
                     if str(e) in ("Provider HTTP 401", "Provider HTTP 403"):
                         cancel.set()
-                        self.info = "Authentication failed"
+                        self.failure = self.info = "Authentication failed"
                         return
+                    self.reconnects += 1
                     self.info = f"Feed unavailable · retry in {delay}s"
                 cancel.wait(delay)
                 delay = min(60, delay * 2)
