@@ -238,6 +238,8 @@ def break_even(plan, qty, tick, venue, slip_bp):
     """Least tick-aligned bid covering the debit after adverse fill and sell charges."""
     # Fee steps need not leave proceeds monotonic. Each iteration skips only
     # prices that cannot cover even the fees already due at the lower bound.
+    if qty <= 0 or tick <= 0 or not 0 <= slip_bp < 10000:
+        raise ValueError("Invalid break-even inputs")
     debit = plan["required"]
     bid = plan["entry"]
     while True:

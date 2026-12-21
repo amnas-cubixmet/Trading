@@ -183,6 +183,8 @@ def test_false_or_stale_quotes_and_missing_worker_block_all(stream):
         dict(ltt=STAMP - 4),
         dict(ltt=STAMP + 1),
         dict(provider="other"),
+        dict(isin="B"),
+        dict(kind="INDEX"),
         dict(stream=False),
         dict(depth=[]),
         dict(tick=5),
@@ -288,3 +290,26 @@ def test_budget_endpoints_reject_injected_data(stream, monkeypatch):
         with store.transaction() as db:
             assert store.read(db)["i"] == 100
             assert not db.execute("select 1 from live").fetchone()
+
+
+def test_thin_book_can_turn_valid_size_into_low_reward(stream):
+    key = add(stream, "A", 500, depth=1)
+    s, _ = budget.preview_account(None, 600, STAMP)
+    s["symbol"] = key
+    q = stream.quotes[key]
+    assert risk.adequate_reward(
+        risk.cash_plan(s, 501, risk.cash_size(s, 501, 1, "NSE"), 1, "NSE")
+    )
+    result = live.transact(s, q, stream.windows[key].bars)
+    assert "LOW NET REWARD" in result
+    assert not s["fills"] and not s["qty"] and s["cash"] == 60000
+
+
+def test_affordable_share_can_exceed_protected_budget(stream):
+    add(stream, "A", 8000)
+    result = stream.snapshot(100)["budget"]
+    assert result["rows"][0]["maxAffordable"] == 1
+    assert result["rows"][0]["reason"] == "OVER CASH OR STOP RISK LIMIT"
+    assert result["reason"] == budget.EMPTY
+    with pytest.raises(ValueError):
+        risk.break_even({}, 0, 1, "NSE", 5)

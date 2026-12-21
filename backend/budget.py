@@ -209,7 +209,10 @@ def compare(s, scope, rows, items, quotes, ready, stamp, blocked):
             or q["exchange"] != meta["exchange"]
             or q["key"] != key
             or not identity
-            or not key.startswith(meta["exchange"] + "_EQ|")
+            or meta["exchange"] not in ("NSE", "BSE")
+            or key != meta["exchange"] + "_EQ|" + identity
+            or q.get("isin") != identity
+            or q.get("kind") != "EQ"
             or meta.get("kind") != "EQ"
             or q.get("tick") != meta.get("tick")
             or not q.get("tick")
@@ -259,7 +262,7 @@ def historical(dataset, capital):
         or any(quality(bars).values())
         or last["time"] >= str(provider.now().date())
         or last["exchange"] not in ("NSE", "BSE")
-        or not last["metadata"].get("tick")
+        or not (last.get("metadata") or {}).get("tick")
         or not last["instrument"].startswith(last["exchange"] + "_EQ|")
     ):
         raise ValueError(

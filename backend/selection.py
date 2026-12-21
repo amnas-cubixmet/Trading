@@ -153,6 +153,8 @@ def rank(item, q, bars, evidence, status, s):
     if not result["maxAffordable"]:
         return block("UNAFFORDABLE INCLUDING FEES")
     requested = cash_size(s, price, tick, q["exchange"])
+    if not requested:
+        return block("OVER CASH OR STOP RISK LIMIT")
     qty = min(requested, d["askQty"], d["bidQty"], evidence["volume"] // 100)
     plan = cash_plan(s, price, qty, tick, q["exchange"])
     result.update(
