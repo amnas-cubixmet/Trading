@@ -14,6 +14,7 @@ export function validUntil(f: Feed) {
   const proposals = f.ranking
     .filter((r) => r.eligible && Number.isFinite(r.expires))
     .map((r) => r.expires! * 1000);
+  if (f.budget?.expires) proposals.push(f.budget.expires * 1000);
   return Math.min(f.sampledAt * 1000 + maxSnapshotAge, ...times, ...proposals);
 }
 
@@ -63,6 +64,23 @@ export function guardFeed(f: Feed, now: number): Feed | undefined {
       score: null,
     };
   });
+  const plan = f.budget;
+  const budget =
+    plan?.status === "LIVE" &&
+    (blocked ||
+      !plan.expires ||
+      !Number.isFinite(plan.expires) ||
+      now >= plan.expires * 1000 ||
+      plan.rows.some((r) => !active.has(r.key)))
+      ? {
+          ...plan,
+          status: "STALE",
+          rows: [],
+          comparisons: [],
+          expires: null,
+          reason: "NO SUITABLE OPPORTUNITY FOR CURRENT BUDGET.",
+        }
+      : plan;
   const p = f.paper;
   const paper =
     p?.qty && !active.has(p.symbol)
@@ -70,6 +88,7 @@ export function guardFeed(f: Feed, now: number): Feed | undefined {
       : p;
   return {
     ...f,
+    budget,
     quotes,
     ranking,
     paper,

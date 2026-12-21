@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Search, ArrowUpRight } from "lucide-react";
+import { BudgetPlanner } from "./budget";
 import { Sources } from "./evidence";
 import { LiveWorkspace } from "./live-workspace";
 import { Instrument } from "./instrument";
@@ -101,7 +102,11 @@ export function Stocks({
   feed,
   refresh,
   revision,
+  capital,
+  setCapital,
 }: {
+  capital: number;
+  setCapital: (n: number) => void;
   tab: number;
   go: (i: number) => void;
   feed?: Feed;
@@ -216,6 +221,13 @@ export function Stocks({
   const finder = <Find load={load} />;
   return (
     <>
+      {tab === 11 && (
+        <BudgetPlanner
+          {...{ go, capital, feed }}
+          change={setCapital}
+          stocks={rows}
+        />
+      )}
       {notice && (
         <p className="red" role="alert">
           {notice}

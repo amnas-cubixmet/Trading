@@ -27,12 +27,14 @@ import {
   Report,
   download,
 } from "./ui";
+import { validBudget } from "./budget";
 import { useFeed } from "./use-feed";
 import { Stocks } from "./stocks";
 import { Trades } from "./trades";
 export default function Page() {
   const [liveAI, source] = useState(false);
-  const sampled = useFeed();
+  const [chosen, setCapital] = useState<number>();
+  const capital = chosen ?? 10000;
   const [s, set] = useState<any>(),
     [tab, go] = useState(10),
     [error, err] = useState(""),
@@ -50,6 +52,13 @@ export default function Page() {
     [models, list] = useState<string[]>([]),
     [insight, review] = useState<any>(),
     [filter, search] = useState("");
+  const sampled = useFeed(
+    tab === 11 && validBudget(capital) ? capital : undefined,
+  );
+  useEffect(() => {
+    if (chosen === undefined && sampled?.paper?.config.capital)
+      setCapital(sampled.paper.config.capital);
+  }, [chosen, sampled?.paper?.config.capital]);
   const latest = useRef<any>(null),
     seq = useRef(0);
   async function refresh() {
@@ -119,7 +128,9 @@ export default function Page() {
       </main>
     );
   const feed = offline ? undefined : sampled;
-  const center = <Center {...{ s, act, go, pick, seek, feed }} />;
+  const center = (
+    <Center {...{ s, act, go, pick, seek, feed, capital, setCapital }} />
+  );
   const cmd = (action: string, extra = {}) =>
     request("control", {
       action,
@@ -222,7 +233,7 @@ export default function Page() {
         )}
         {tab >= 10 && tab <= 12 && (
           <Stocks
-            {...{ tab, go, refresh }}
+            {...{ tab, go, refresh, capital, setCapital }}
             feed={offline ? null : feed}
             revision={s.markets?.length || 0}
           />

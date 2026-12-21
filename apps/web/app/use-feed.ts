@@ -3,7 +3,7 @@ import type { Feed } from "./stocks.types";
 import { guardFeed, validUntil } from "./freshness";
 import { request } from "./ui";
 
-export function useFeed() {
+export function useFeed(capital?: number) {
   const [feed, set] = useState<Feed>();
   useEffect(() => {
     let pending: AbortController | undefined;
@@ -32,7 +32,11 @@ export function useFeed() {
       pending = requestId;
       const timeout = setTimeout(() => requestId.abort(), 2000);
       try {
-        const f: Feed = await request("feed", undefined, requestId.signal);
+        const f: Feed = await request(
+          capital === undefined ? "feed" : "budget",
+          capital === undefined ? undefined : { capital },
+          requestId.signal,
+        );
         if (pending === requestId) publish(f);
       } catch {
         if (pending === requestId) publish();
@@ -54,7 +58,7 @@ export function useFeed() {
     window.addEventListener("online", reset);
     window.addEventListener("pageshow", reset);
     document.addEventListener("visibilitychange", reset);
-    void check();
+    reset();
     return () => {
       stop();
       window.removeEventListener("offline", offline);
@@ -62,6 +66,6 @@ export function useFeed() {
       window.removeEventListener("pageshow", reset);
       document.removeEventListener("visibilitychange", reset);
     };
-  }, []);
+  }, [capital]);
   return feed;
 }

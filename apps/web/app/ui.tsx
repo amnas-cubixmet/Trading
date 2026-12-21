@@ -17,6 +17,8 @@ export async function request(
     body
       ? {
           method: "POST",
+          signal,
+          cache: "no-store",
           headers: { "Content-Type": "application/json", "X-Trading": "paper" },
           body: JSON.stringify(body),
         }

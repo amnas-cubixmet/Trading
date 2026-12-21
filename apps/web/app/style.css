@@ -1033,3 +1033,67 @@ nav .secondary {
     align-items: start;
   }
 }
+
+/* Capital and issuer comparisons */
+.budget .row {
+  margin: 0 0 12px;
+  flex-wrap: wrap;
+}
+.budget h2 {
+  margin: 0 auto 0 0;
+}
+.budget input {
+  width: 128px;
+  margin-left: 6px;
+}
+.budget button[aria-pressed="true"] {
+  color: #a8d9ff;
+  background: #183657;
+  border-color: #6097cf;
+}
+.budget .funds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 16px;
+  padding: 14px 0;
+  border-block: 1px solid #283a53;
+}
+.budget .funds dt {
+  color: #afc2db;
+  font-size: 12px;
+}
+.budget .funds dd {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+}
+.budget .budget-empty {
+  color: #efcb87;
+  letter-spacing: 0.04em;
+  font-size: 12px;
+  font-weight: 600;
+}
+.budget .budget-history {
+  border-top: 1px solid #283a53;
+  padding-top: 14px;
+  margin-bottom: 0;
+}
+.budget p,
+.budget h3 {
+  overflow-wrap: anywhere;
+}
+.budget select {
+  max-width: 100%;
+}
+@media (max-width: 530px) {
+  .budget .funds {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .budget .funds dd {
+    font-size: 14px;
+  }
+  .budget label {
+    width: 100%;
+  }
+}
