@@ -1,14 +1,23 @@
+import { validBudget } from "./budget";
 import { Sources } from "./evidence";
 import { useEffect, useState, useRef } from "react";
 import { Plot } from "./chart";
 import { request, money, pct, at, Table, Stats, Ledger } from "./ui";
-export function Center({ s, act, go, pick, seek, feed }: any) {
+export function Center({
+  s,
+  act,
+  go,
+  pick,
+  seek,
+  feed,
+  capital,
+  setCapital,
+}: any) {
   const [exchange, setExchange] = useState("NSE"),
     [query, setQuery] = useState(""),
     [matches, found] = useState<any[]>([]),
     [keys, select] = useState<string[]>([]),
-    [pending, working] = useState(false),
-    [capital, setCapital] = useState(10000);
+    [pending, working] = useState(false);
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem("watchlist") || "[]");
@@ -431,6 +440,15 @@ export function Center({ s, act, go, pick, seek, feed }: any) {
             )}
           </>
         )}
+        <div className="row">
+          <button onClick={() => go(11)}>Open budget planner</button>
+          {p && (
+            <small>
+              Starting capital is fixed. New trades use remaining cash after
+              costs.
+            </small>
+          )}
+        </div>
         <h3>Live paper · {feed?.armed ? "Enabled" : "Disabled"}</h3>
         <p>
           Arm with a paused or completed historical account, open session and
@@ -443,7 +461,11 @@ export function Center({ s, act, go, pick, seek, feed }: any) {
           <label>
             Virtual ₹
             <input
-              value={capital}
+              min={100}
+              max={10000000}
+              step={1}
+              disabled={!!p}
+              value={p?.config.capital ?? (capital || "")}
               type="number"
               onChange={(e) => setCapital(+e.target.value)}
             />
@@ -451,12 +473,17 @@ export function Center({ s, act, go, pick, seek, feed }: any) {
           <button
             disabled={
               s.unavailable ||
+              !validBudget(p?.config.capital ?? capital) ||
               feed?.armed ||
               !feed?.ranking?.some(
                 (r: { freshness: string }) => r.freshness === "LIVE",
               )
             }
-            onClick={() => act(() => request("enable", { capital }))}
+            onClick={() =>
+              act(() =>
+                request("enable", { capital: p?.config.capital ?? capital }),
+              )
+            }
           >
             Enable live paper
           </button>

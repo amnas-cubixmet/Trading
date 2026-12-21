@@ -1,6 +1,6 @@
 # Quantitative architecture and audit
 
-Scope reviewed on 20 December 2026. Start with the [202 acceptance items](MASTER_FEATURE_SPEC.md), [evidence matrix](FEATURE_COMPLETION_MATRIX.md) and [test record](TEST_RESULTS.md).
+Scope reviewed on 20 December 2026. Start with the [227 acceptance items](MASTER_FEATURE_SPEC.md), [evidence matrix](FEATURE_COMPLETION_MATRIX.md) and [test record](TEST_RESULTS.md).
 
 ## Paths and permissions
 
@@ -28,3 +28,5 @@ Use [OpenAPI](openapi.json), [schema](schema.sql) and [registry](registry.json).
 POST `/api/v1/intelligence/panel` accepts a local dataset name and horizon 1, 5 or 20. A web request runs the core numerical study only. GET at the same path with a dataset query returns the newest 20 records for that digest, including separate CLI studies. A recorded insufficient-evidence result indicates a completed refusal. A bad dataset identifier fails the request. No request field can select an executable, a file path, a model, a broker or a promotion action. The original individual-strategy endpoint excludes panel records.
 
 The CLI records library versions, snapshot hashes, benchmark name, observed dates, factors and splits where applicable. The same dataset can be studied repeatedly. Repeated inspection makes a holdout part of development. Use a later independent date range before deciding on any challenger.
+
+The [budget planner](BUDGET_PLANNER.md) reads the same ranked evidence as the worker. Only the worker can submit simulated entries. No portfolio or ledger migration is required.

@@ -236,6 +236,7 @@ export type Decision = {
   evidence: Stock["evidence"];
 };
 export type Feed = {
+  budget?: import("./budget").Budget;
   sampledAt: number;
   transport: {
     connected: boolean;
@@ -260,6 +261,8 @@ export type Feed = {
   quotes: Quote[];
   ranking: Decision[];
   paper?: {
+    config: { capital: number };
+    trades: number[];
     symbol: string;
     qty: number;
     entry: number;

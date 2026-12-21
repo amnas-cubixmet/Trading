@@ -132,3 +132,33 @@ test("Live breadth omits stale prices, indices, unknown closes and other venues"
   assert.equal(after.sectors.length, 0);
   assert.equal(liveBreadth(undefined, "NSE").rows.length, 0);
 });
+
+test("budget comparisons expire independently of feed polling", () => {
+  const sample = feed();
+  sample.budget = {
+    status: "LIVE",
+    expires: 100.32,
+    rows: [{ key: "A" }],
+    comparisons: [{ count: 1 }],
+  };
+  assert.equal(validUntil(sample), 100320);
+  assert.equal(guardFeed(sample, 100300).budget.comparisons.length, 1);
+  for (const result of [
+    guardFeed(sample, 100320),
+    guardFeed({ ...sample, transport: { connected: false } }, 100300),
+    guardFeed(feedWithUnknownKey(), 100300),
+  ]) {
+    assert.deepEqual(result.budget.comparisons, []);
+    assert.deepEqual(result.budget.rows, []);
+    assert.equal(
+      result.budget.reason,
+      "NO SUITABLE OPPORTUNITY FOR CURRENT BUDGET.",
+    );
+  }
+  function feedWithUnknownKey() {
+    return {
+      ...sample,
+      budget: { ...sample.budget, rows: [{ key: "unknown" }] },
+    };
+  }
+});

@@ -56,8 +56,8 @@ def triggers(rows, i, index):
     return {k for k, v in checks.items() if v}
 
 
-def simulate(rows, signals, rule, holding, start, end, labels=None):
-    cfg = engine.Config().model_dump()
+def simulate(rows, signals, rule, holding, start, end, labels=None, *, capital=10000):
+    cfg = engine.Config(capital=capital).model_dump()
     s = engine.account(rows[0]["instrument"], cfg, start)
     entered = None
 

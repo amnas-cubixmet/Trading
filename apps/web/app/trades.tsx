@@ -1,6 +1,6 @@
 import { Performance, type Cohort } from "./performance";
 import { useState, useEffect } from "react";
-import { request, at, money, Stats, Table } from "./ui";
+import { request, at, money, pct, Stats, Table } from "./ui";
 import type { Feed, Decision, Fill } from "./stocks.types";
 type Timeline = {
   cohorts: Cohort[];
@@ -29,6 +29,31 @@ type Timeline = {
     losses: number;
   }[];
 };
+function CapitalHistory({ paper: p }: { paper: NonNullable<Feed["paper"]> }) {
+  const start = p.config.capital * 100;
+  let cash = start;
+  const rows = p.trades.map((net, i) => {
+    cash += net;
+    return [i + 1, money(net), money(cash), pct(100 * (cash / start - 1))];
+  });
+  return (
+    <details>
+      <summary>Capital growth · {rows.length} closed trades</summary>
+      <p>
+        Starting virtual capital {money(start)}. Each close includes fees.
+        Partial exits appear when the last share sells.
+      </p>
+      {rows.length ? (
+        <Table
+          head="Trade|Net result|Cash after exit|Growth from start"
+          rows={rows.reverse()}
+        />
+      ) : (
+        <p>No closed paper trades.</p>
+      )}
+    </details>
+  );
+}
 export function Trades({ feed, go }: { feed: Feed; go: (i: number) => void }) {
   const [t, update] = useState<Timeline>(),
     [before, seek] = useState(0),
@@ -72,12 +97,17 @@ export function Trades({ feed, go }: { feed: Feed; go: (i: number) => void }) {
             <Stats
               items={{
                 "Available cash": money(p.cash),
+                "Capital in use":
+                  p.fresh && p.equity > 0
+                    ? pct((100 * (p.equity - p.cash)) / p.equity)
+                    : "Unavailable",
                 "Current equity": p.fresh ? money(p.equity) : "Stale",
                 Realised: money(p.realised),
                 Unrealised: money(p.unrealised),
                 Fees: money(p.fees),
               }}
             />
+            <CapitalHistory paper={p} />
             {p.qty > 0 ? (
               <>
                 <h3>

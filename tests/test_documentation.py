@@ -15,8 +15,9 @@ def test_feature_audit_covers_master_requirements():
     rows = re.findall(
         r"^\| (\d\d\.\d\d) \| ([^|]+) \| (\w+) \| ([^|]+) \|$", audit, re.M
     )
-    assert len(dict(requirements)) == len(requirements) == 202
-    assert {int(k[:2]) for k, _ in requirements} == set(range(1, 17))
+    assert len(dict(requirements)) == len(requirements) == 227
+    assert sum(k.startswith("17.") for k, _ in requirements) == 25
+    assert {int(k[:2]) for k, _ in requirements} == set(range(1, 18))
     assert requirements == [(k, title) for k, title, _, _ in rows]
     counts = Counter(status for _, _, status, _ in rows)
     assert set(counts) <= {
@@ -38,7 +39,7 @@ def test_research_documentation_links():
         SCAN_REGISTRY PATTERN_REGISTRY STRATEGY_REGISTRY FORECAST_VALIDATION NEWS_VERIFICATION
         RISK_POLICY PAPER_EXECUTION TEST_RESULTS DEPENDENCY_LICENCES KNOWN_LIMITATIONS LOCAL_INSTALLATION
         STOCKEDGE_FEATURE_BENCHMARK PATTERN_RECOGNITION MOMENTUM_METHODOLOGY FUNDAMENTAL_SCORING
-        SECTOR_ROTATION MODEL_VALIDATION TRADE_DECISION_ENGINE
+        BUDGET_PLANNER SECTOR_ROTATION MODEL_VALIDATION TRADE_DECISION_ENGINE
     """.split()
     for path in [ROOT / "README.md", *(DOCS / (k + ".md") for k in names)]:
         body = path.read_text(encoding="utf-8")

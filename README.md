@@ -10,9 +10,13 @@ Read the [feature completion matrix](docs/FEATURE_COMPLETION_MATRIX.md), [local 
 
 See the [methodology and audit](docs/terminal.md), [verification record](docs/verification.md), [provider notes](docs/providers.md) and [security policy](SECURITY.md).
 
+## Budget planner
+
+Open **Opportunities → Budget planner**. Choose virtual rupees and inspect the reserve, whole shares, estimated costs, break-even bid and loss scenarios. The [planner](docs/BUDGET_PLANNER.md) can retain all cash. A fresh live subscription is necessary for live comparisons. With completed equity history you can separately run **Historical budget study**. Only the first arming in Data center sets virtual starting capital. Paper Trades tracks capital after each close. Multi-stock baskets are research only.
+
 ## Pro research and audit
 
-The [master specification](docs/MASTER_FEATURE_SPEC.md) maps the 16 research and safety categories to 202 review items. Check [current limitations](docs/KNOWN_LIMITATIONS.md) before enabling any simulation. The [architecture](docs/QUANTITATIVE_ARCHITECTURE.md), [skills](docs/SKILL_REGISTRY.md), [model registry](docs/MODEL_REGISTRY.md), [patterns](docs/PATTERN_REGISTRY.md), [strategies](docs/STRATEGY_REGISTRY.md) and [accounting rules](docs/PAPER_EXECUTION.md) identify each engine and its authority.
+The [master specification](docs/MASTER_FEATURE_SPEC.md) maps the 17 research and safety categories to 227 review items. Check [current limitations](docs/KNOWN_LIMITATIONS.md) before enabling any simulation. The [architecture](docs/QUANTITATIVE_ARCHITECTURE.md), [skills](docs/SKILL_REGISTRY.md), [model registry](docs/MODEL_REGISTRY.md), [patterns](docs/PATTERN_REGISTRY.md), [strategies](docs/STRATEGY_REGISTRY.md) and [accounting rules](docs/PAPER_EXECUTION.md) identify each engine and its authority.
 
 Compare stocks under Strategies after loading aligned histories and the matching index. [Qlib and boosted trees](docs/QLIB_INTEGRATION.md), [FinRL](docs/FINRL_RESEARCH.md) and [offline sentiment](docs/FINBERT_INTEGRATION.md) run separately. Review the [licences](docs/DEPENDENCY_LICENCES.md) and [forecast checks](docs/FORECAST_VALIDATION.md) first. Core installation requires none of those optional packages.
 
@@ -21,7 +25,7 @@ Compare stocks under Strategies after loading aligned histories and the matching
 Use Windows x64 with Python 3.12 and the py launcher, Node.js 24 with npm, and Git. In PowerShell run
 
 ```powershell
-git clone --branch feature/autonomous-paper-engine https://github.com/amnas-cubixmet/Trading.git
+git clone --branch feature/budget-planner https://github.com/amnas-cubixmet/Trading.git
 Set-Location Trading
 .\scripts\setup.ps1
 .\scripts\start.ps1

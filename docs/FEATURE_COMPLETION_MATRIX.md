@@ -2,7 +2,7 @@
 
 [Master requirements](MASTER_FEATURE_SPEC.md) · [Audit by requirement](#audit-by-requirement) · [Limitations](KNOWN_LIMITATIONS.md)
 
-Status as of 20 December 2026. **Tested** means the stated scope passed the named type of check. **Implemented** means a working code path exists with limited external validation. **Experimental** identifies research or safety behaviour that still needs independent evidence. **Blocked** identifies a missing entitlement, data source or runtime. **Planned** identifies remaining design or engineering work. A passing fixture test confirms program behaviour only.
+Status as of 21 December 2026. **Tested** means the stated scope passed the named type of check. **Implemented** means a working code path exists with limited external validation. **Experimental** identifies research or safety behaviour that still needs independent evidence. **Blocked** identifies a missing entitlement, data source or runtime. **Planned** identifies remaining design or engineering work. A passing fixture test confirms program behaviour only.
 
 | Capability | Status | Evidence or remaining boundary |
 | --- | --- | --- |
@@ -55,9 +55,9 @@ Start with [installation](LOCAL_INSTALLATION.md), [tests](TEST_RESULTS.md), [pro
 
 ## Audit by requirement
 
-All 202 entries in the owner’s 16 categories are mapped below. **Partial** indicates a narrower capability, with the outstanding part listed. Evidence links at each heading identify the relevant implementation and checks. A missing feature gets no test credit. Research calculations can pass an implementation test even when their investment merit remains unknown.
+All 227 entries in the owner’s 17 categories are mapped below. **Partial** indicates a narrower capability, with the outstanding part listed. Evidence links at each heading identify the relevant implementation and checks. A missing feature gets no test credit. Research calculations can pass an implementation test even when their investment merit remains unknown.
 
-13 blocked · 36 experimental · 7 implemented · 53 partial · 2 planned · 91 tested. Each entry has a defined evidence boundary. Counts do not measure production readiness.
+13 blocked · 40 experimental · 9 implemented · 55 partial · 2 planned · 108 tested. Each entry has a defined evidence boundary. Counts do not measure production readiness.
 
 ### 01. Live Market Intelligence
 
@@ -372,3 +372,35 @@ All 202 entries in the owner’s 16 categories are mapped below. **Partial** ind
 | 16.08 | Do not deploy unvalidated AI models. | Implemented | No promotion path for learned models |
 | 16.09 | Do not execute real-money trades without explicit authorisation. | Implemented | No real-order or payment integration |
 | 16.10 | Generate no trading signal when reliable evidence is insufficient | Tested | Missing-data, conflict, expiry and disagreement cases |
+
+### 17. AI Capital Allocation & Budget-Based Trading Intelligence
+
+[Method](BUDGET_PLANNER.md) · [Planner](../backend/budget.py) · [Risk](../backend/risk.py) · [Tests](../tests/test_budget.py) · [Browser](../tests/browser_budget.py)
+
+| ID | Requirement | Status | Scope and limit |
+| --- | --- | --- | --- |
+| 17.01 | User-Defined Trading Budget | Tested | Six presets and custom whole rupees from ₹100 to ₹1 crore |
+| 17.02 | Automatic Budget-Based Stock Discovery | Experimental | Current subscribed cash universe only. Authenticated market run outstanding |
+| 17.03 | Affordable Stock Screening | Tested | Buy fees and adverse tick included before sizing |
+| 17.04 | Intelligent Capital Allocation | Experimental | Deterministic sizing and abstention. No learned allocator |
+| 17.05 | Automatic Share Quantity Calculation | Tested | Integer quantity limited by remaining risk, cash, volume and two-sided depth |
+| 17.06 | Multi-Stock Portfolio Optimisation | Partial | Greedy comparisons by ISIN. No global search or simultaneous execution |
+| 17.07 | Budget-Based Opportunity Ranking | Experimental | Net reward retention and risk discount. Forward merit unknown |
+| 17.08 | Single-Stock vs Multi-Stock Allocation Comparison | Tested | One through four distinct instruments tested in isolation |
+| 17.09 | Risk-Adjusted Capital Distribution | Tested | Combined planned loss respects one shared risk limit |
+| 17.10 | Automatic Cash Reserve Management | Tested | Reserve derived from existing allocation ceiling |
+| 17.11 | Maximum Affordable Position Calculation | Tested | Maximum whole purchase before risk, shown separately |
+| 17.12 | Budget-Based Entry and Exit Planning | Tested | Tick-adjusted entry, target and stop with partial-fill checks |
+| 17.13 | Estimated Gross Profit Calculation | Tested | Target proceeds less purchase amount after slippage |
+| 17.14 | Estimated Net Profit Calculation | Tested | Both sets of estimated charges deducted |
+| 17.15 | Potential Loss Calculation | Tested | Stop and gap scenarios. Realised loss may exceed either |
+| 17.16 | Brokerage and Transaction Cost Analysis | Tested | Illustrative component charges on two venues |
+| 17.17 | Break-Even Price Calculation | Tested | Smallest bid covering both sides under assumed fills |
+| 17.18 | Capital Utilisation Monitoring | Implemented | Debit ratio and fresh paper exposure. Field verification pending |
+| 17.19 | Portfolio Diversification Analysis | Partial | ISIN deduplication and largest weight. Sector and correlation constraints absent from baskets |
+| 17.20 | Small-Capital Trading Strategy Research | Tested | Six presets on verified daily histories, separate from intraday selection |
+| 17.21 | Automatic Unaffordable Stock Rejection | Tested | Rejects fees beyond available balance and protected cash |
+| 17.22 | Automatic Low-Reward Opportunity Rejection | Tested | Exact net reward test including reduced fill size |
+| 17.23 | Risk-to-Reward Optimisation | Experimental | Fixed hurdle and discount. No independently optimal threshold established |
+| 17.24 | Capital Growth Tracking | Implemented | Cumulative closed net results and growth relative to starting virtual cash |
+| 17.25 | Automatic Budget Reallocation After Paper Trade Exit | Tested | Isolated entry, completed exit, cooldown and updated sizing from settled balance |

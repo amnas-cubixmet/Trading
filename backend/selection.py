@@ -8,7 +8,7 @@ import numpy as np
 from .engine import Config
 from .lab.models import REGISTRY, predict, samples
 from .provider import IST
-from .risk import cash_plan, cash_size, check
+from .risk import adequate_reward, affordable, buy_price, cash_plan, cash_size, check
 from .technical import indicators
 
 VERSION = "trend-8-21.v2"
@@ -107,6 +107,13 @@ def rank(item, q, bars, evidence, status, s):
     result.update(
         spreadBP=round(width, 2), bid=d["bid"], ask=d["ask"], depth=d["askQty"]
     )
+    tick = q["tick"]
+    base = round(d["ask"] * 100)
+    if s:
+        price = buy_price(base, s["config"]["slip_bp"], tick)
+        result.update(
+            maxAffordable=affordable(s["cash"], price, q["exchange"]), entry=price
+        )
     if width > 30:
         return block("WIDE SPREAD")
     if not evidence or len(bars) < MIN_BARS:
@@ -143,13 +150,12 @@ def rank(item, q, bars, evidence, status, s):
         return block("COOLDOWN", "WAIT")
     if q["ltt"] <= s.get("last", 0):
         return block("DUPLICATE")
-    c = s["config"]
-    base = round(d["ask"] * 100)
-    price = base + (base * c["slip_bp"] + 9999) // 10000
-    tick = q.get("tick") or 1
-    price = (price + tick - 1) // tick * tick
+    if not result["maxAffordable"]:
+        return block("UNAFFORDABLE INCLUDING FEES")
     requested = cash_size(s, price, tick, q["exchange"])
-    qty = min(requested, d["askQty"], evidence["volume"] // 100)
+    if not requested:
+        return block("OVER CASH OR STOP RISK LIMIT")
+    qty = min(requested, d["askQty"], d["bidQty"], evidence["volume"] // 100)
     plan = cash_plan(s, price, qty, tick, q["exchange"])
     result.update(
         **plan,
@@ -177,6 +183,16 @@ def rank(item, q, bars, evidence, status, s):
         return block(verdict if verdict != "APPROVED" else "SIZE")
     if plan["netReward"] <= 0:
         return block("COSTS")
+    if not adequate_reward(plan):
+        return block("LOW NET REWARD")
+    # Reward retention discounts the technical score for round-trip friction.
+    result["budgetScore"] = round(
+        result["score"]
+        * plan["netReward"]
+        / plan["grossTarget"]
+        * min(1, plan["netReward"] / (2 * plan["plannedLoss"])),
+        6,
+    )
     return dict(
         result, risk="PRECHECK PASSED", reason="AWAITING FRESH QUOTE", eligible=True
     )

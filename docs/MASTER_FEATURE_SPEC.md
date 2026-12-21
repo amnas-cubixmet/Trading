@@ -1,6 +1,6 @@
 # Trading OS • Master feature specification
 
-The owner’s 16 groups below are the acceptance inventory. The stable IDs map directly to the [completion matrix](FEATURE_COMPLETION_MATRIX.md). The Pro engineering requirements add implementation and verification constraints across these groups.
+The owner’s 17 groups below are the acceptance inventory. The stable IDs map directly to the [completion matrix](FEATURE_COMPLETION_MATRIX.md). The Pro engineering requirements add implementation and verification constraints across these groups.
 
 ## Interpretation
 
@@ -263,3 +263,31 @@ The terminal binds a stock to its exchange, provider and historical digest or cu
 - 16.08 Do not deploy unvalidated AI models.
 - 16.09 Do not execute real-money trades without explicit authorisation.
 - 16.10 Generate no trading signal when reliable evidence is insufficient
+
+## 17. AI Capital Allocation & Budget-Based Trading Intelligence
+
+- 17.01 User-Defined Trading Budget
+- 17.02 Automatic Budget-Based Stock Discovery
+- 17.03 Affordable Stock Screening
+- 17.04 Intelligent Capital Allocation
+- 17.05 Automatic Share Quantity Calculation
+- 17.06 Multi-Stock Portfolio Optimisation
+- 17.07 Budget-Based Opportunity Ranking
+- 17.08 Single-Stock vs Multi-Stock Allocation Comparison
+- 17.09 Risk-Adjusted Capital Distribution
+- 17.10 Automatic Cash Reserve Management
+- 17.11 Maximum Affordable Position Calculation
+- 17.12 Budget-Based Entry and Exit Planning
+- 17.13 Estimated Gross Profit Calculation
+- 17.14 Estimated Net Profit Calculation
+- 17.15 Potential Loss Calculation
+- 17.16 Brokerage and Transaction Cost Analysis
+- 17.17 Break-Even Price Calculation
+- 17.18 Capital Utilisation Monitoring
+- 17.19 Portfolio Diversification Analysis
+- 17.20 Small-Capital Trading Strategy Research
+- 17.21 Automatic Unaffordable Stock Rejection
+- 17.22 Automatic Low-Reward Opportunity Rejection
+- 17.23 Risk-to-Reward Optimisation
+- 17.24 Capital Growth Tracking
+- 17.25 Automatic Budget Reallocation After Paper Trade Exit

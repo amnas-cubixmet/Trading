@@ -19,3 +19,7 @@ This branch is under review. Use [the completion matrix](FEATURE_COMPLETION_MATR
 ## Deployment
 
 Use one backend worker, a private browser and loopback ports. CPU-intensive experiments can delay processing. A sleeping or powered-down computer cannot scan or trade. Tokens are kept in memory. Files, CSV, Parquet, backup copies and the optional research process rely on local OS protection. Checksums and application guards cannot protect against a compromised host. A checked SQLite backup excludes Parquet. Windows CI tests startup on a hosted runner. The user's computer has not been configured or verified.
+
+## Budget planning
+
+The [budget study](BUDGET_PLANNER.md) compares one daily rule. Basket selection is heuristic and does not model correlated liquidity shocks. Only one live-market simulated position may be open. No authenticated stream, broker charge reconciliation or forward performance sample was available for this change.

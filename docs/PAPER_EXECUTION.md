@@ -11,7 +11,7 @@ All balances and fills are virtual. A paper order never reaches an exchange. The
 
 ## Calculation and accounting
 
-The [execution model](../backend/engine.py) uses integer paise. For a virtual buy, add five basis points to the best ask, then round up to a tick. For a sell, deduct five basis points from the bid and round down. The buy quantity is limited by whole-share capacity, visible ask size and 1% of the last completed minute's shares. Sell against available bid size. Cancel an unfilled remainder. A partially completed protective exit remains pending until another executable quote. Historical replay additionally supports one-bar limit simulation. Live mode uses immediate book-based fills only.
+The [execution model](../backend/engine.py) uses integer paise. For a virtual buy, add five basis points to the best ask, then round up to a tick. For a sell, deduct five basis points from the bid and round down. The buy quantity is limited by whole-share capacity, the smaller of displayed ask and bid sizes and 1% of the last completed minute's shares. Sell against available bid size. Cancel an unfilled remainder. A partially completed protective exit remains pending until another executable quote. Historical replay additionally supports one-bar limit simulation. Live mode uses immediate book-based fills only.
 
 The [cost model](../backend/risk.py) rounds each component up to a paise. These are illustrative research assumptions, with no implication that they match a particular broker, regulatory period or contract note.
 
@@ -24,7 +24,7 @@ The [cost model](../backend/risk.py) rounds each component up to a paise. These 
 | STT | Sell turnover × 0.025% |
 | Stamp | Buy turnover × 0.003% |
 
-Cash-guard.2 sizes using the adverse entry price, tick-rounded stop and adverse exit estimate including both sets of charges. It rejects nonpositive estimated net reward, exhausted limits and unaffordable size. A gap can exceed this loss estimate. Stops and targets are triggers. The strategy attempts a reduction on a stop, target, trailing stop, reversal, adverse volatility, weak liquidity, risk breach, version failure, 90-minute holding limit or from 15:25 IST. An outage never fabricates a closing print.
+[Cash-guard.3](BUDGET_PLANNER.md) sizes using the adverse entry price, tick-rounded stop and adverse exit estimate including both sets of charges. It rejects net reward below 1.25 times planned loss at requested or reduced size, exhausted limits and unaffordable size. A gap can exceed this loss estimate. Stops and targets are triggers. The strategy attempts a reduction on a stop, target, trailing stop, reversal, adverse volatility, weak liquidity, risk breach, version failure, 90-minute holding limit or from 15:25 IST. An outage never fabricates a closing print.
 
 A purchase adds fees to the position basis. Each reduction removes the integer proportion of remaining basis, with the final share carrying any remainder. Realised P&L is proceeds less sell charges and basis released. A trade closes only after all shares are sold. Reconciliation checks fill order, timestamps, instrument, approved side, quantity, fee components, turnover, cash, basis, interim P&L and closed results before rearm and after execution. A mismatch blocks simulation. No recovery path edits the ledger.
 

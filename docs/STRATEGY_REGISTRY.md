@@ -6,7 +6,7 @@
 | daily-hold.1 | [Daily experiment](../backend/intel/experiments.py) comparing fixed signals over 1–90 sessions | Research only. A trial cannot change the minute rule. |
 | regime.1 | [Attribution](../backend/intel/attribution.py) from aligned benchmark history | Describes outcomes in an experiment. Never chooses the trading rule. |
 | previous-volume.1 | [Event replay](../backend/engine.py) of Trend, Breakout, Reversion or Momentum | Replay account only. Require a matching historical test for configuration and digest before reset. |
-| trend-8-21.v2 | [Minute selection](../backend/selection.py) with [cash-guard.2](../backend/risk.py) | Only built-in long cash rule for locally armed live-market simulation. External performance and execution remain unverified. |
+| trend-8-21.v2 | [Minute selection](../backend/selection.py) with [cash-guard.3](../backend/risk.py) | Only built-in long cash rule for locally armed live-market simulation. External performance and execution remain unverified. |
 
 ## Daily comparisons
 

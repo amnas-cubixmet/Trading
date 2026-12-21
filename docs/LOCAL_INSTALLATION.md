@@ -7,7 +7,7 @@ Use the review branch until the pull request has been evaluated. Requirements ar
 For a new checkout run
 
 ```powershell
-git clone --branch feature/autonomous-paper-engine https://github.com/amnas-cubixmet/Trading.git
+git clone --branch feature/budget-planner https://github.com/amnas-cubixmet/Trading.git
 Set-Location Trading
 .\scripts\setup.ps1
 .\scripts\start.ps1
@@ -18,7 +18,7 @@ For an existing checkout stop services and make a backup first. Preserve any loc
 ## Linux and macOS
 
 ```sh
-git clone --branch feature/autonomous-paper-engine https://github.com/amnas-cubixmet/Trading.git
+git clone --branch feature/budget-planner https://github.com/amnas-cubixmet/Trading.git
 cd Trading
 python3.12 -m venv .venv
 . .venv/bin/activate
