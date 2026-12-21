@@ -1,5 +1,14 @@
 # Verification record
 
+## Category 17 · 21 December 2026 IST
+
+- The original 963 Python checks grew to 988 passing tests, including 25 [budget tests](../tests/test_budget.py). One Starlette TestClient deprecation warning remains. Six Node tests passed, including independent budget expiry. Ruff lint and format, TypeScript, the Next.js production build and npm audit passed. See the [application workflow](https://github.com/amnas-cubixmet/Trading/actions/runs/50853326596) for runner status.
+- A private download of 983 completed Upstox daily sessions per listing from 2 January 2023 through 18 December 2026 covered RELIANCE on NSE and BSE plus INFY, TCS, ICICIBANK and HDFCBANK on NSE. All six presets ran on every series. The evaluation slice was 4 March through 18 December 2026. This sample cannot establish unseen performance for the minute strategy.
+- [Chromium](../tests/browser_budget.py) checked an offline paper account with genuine local history. All six presets, a custom ₹731 amount, invalid ₹99 input, the disabled execution control, disarmed settings handoff and widths of 360, 390, 430 and 1380 pixels passed. Run this script with Playwright on a disposable disarmed installation with at least one qualifying daily history.
+- Controlled tests used isolated fixtures for fee thresholds, single and multi-stock comparisons, evidence conflicts, expiry, a thin book, acquisition, exit and reallocation. No live entitlement, authenticated open-session execution, fill quality or strategy advantage was verified. The original 202 requirements remain in order and 25 new items extend the inventory to 227.
+
+## Earlier baseline
+
 Checked 20 December 2026, Asia/Kolkata. These results apply to the reviewed branch. [Code check run](https://github.com/amnas-cubixmet/Trading/actions/runs/50635768842) covers application code at 4bb6c6d. The subsequent [documentation audit](https://github.com/amnas-cubixmet/Trading/actions/runs/50636092588) adds two tests. The regime selection study adds three more. Check the pull request for the newest Windows and Linux results. The [earlier record](verification.md) documents the original adapters, publication checks and limitations. No account credentials, market datasets, portfolio files or browser captures are included.
 
 ## Automated checks
@@ -35,7 +44,7 @@ Checked 20 December 2026, Asia/Kolkata. These results apply to the reviewed bran
 | FinRL | A seed-31 A2C experiment with 1,024 training steps had only two nonzero fills in each of three held-out cost tests. Marked returns were negative at 10, 20 and 40 bp per side. This is insufficient evidence for selection. |
 | Optional runtimes | Three tests passed in a separate Python 3.12 Linux CPU environment with hub access disabled. Qlib panel equivalence, FinRL environment boundaries and a temporary untrained offline classifier exercised the adapter contracts. No trained checkpoint was used. |
 | Paper guardian | Isolated tests cover expired proposals, adverse ticks, charges, daily entry count, duplicate frames, gaps, partial exits, fee allocation and safe restart. A changed instrument with unchanged cash prevented rearming. No live trade sample exists. |
-| Audit integrity | The master inventory and matrix contain the same 202 IDs and requirements across 16 categories. Checks enforce status totals and relative file links. They cannot establish field performance. |
+| Audit integrity | The master inventory and matrix contain the same 202 IDs and requirements across 16 categories at that revision. Checks enforce status totals and relative file links. They cannot establish field performance. |
 
 The observations concern one local cohort. Multiple passes over that history make it unsuitable for future independent selection. No licensed data files, model weights or private account records are published. For evaluation procedures see [forecast validation](FORECAST_VALIDATION.md) and [known limits](KNOWN_LIMITATIONS.md).
 

@@ -27,6 +27,8 @@ Broker credentials stay in memory. Enter them only in the local interface. Use t
 
 ## Review branch safeguards
 
-The [cash-guard.2 check](PAPER_EXECUTION.md) includes estimated entry and exit costs, slippage and adverse tick rounding in the position budget. It caps completed buy entries at five per IST day. A partial purchase consumes one entry. An invalid or future fill timestamp blocks further admission. The minute deadline and quote age both constrain entry. Disconnection invalidates proposals. A held position still needs a verified executable book for any reduction.
+The [cash-guard.3 check](PAPER_EXECUTION.md) includes estimated entry and exit costs, slippage and adverse tick rounding in the position budget. It caps completed buy entries at five per IST day. A partial purchase consumes one entry. An invalid or future fill timestamp blocks further admission. The minute deadline and quote age both constrain entry. Disconnection invalidates proposals. A held position still needs a verified executable book for any reduction.
 
 Before rearming, the simulator reconstructs each purchase, partial sale, open cost basis and completed result using the ordered execution history. It rejects a mismatched order instrument even if the cash total agrees. The [restart test](../tests/test_stocks.py) covers this failure. The current rule uses a fixed version and configuration allowlist. That check establishes software identity only. It cannot establish strategy profitability. There is no automatic model promotion, real-money route or independent live performance sample.
+
+[Budget comparisons](BUDGET_PLANNER.md) cannot change the account, arm trading or increase exposure. The minimum after-cost reward is 1.25 times planned loss. Reduced fills face this test again. The threshold is experimental.

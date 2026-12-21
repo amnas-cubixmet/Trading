@@ -15,6 +15,8 @@ Base URL http://127.0.0.1:8000/api/v1. Interactive schemas at http://127.0.0.1:8
 | POST /backtests and GET /reports/{key} | Strategy lab configuration and dataset produce an archived test_id, curve, ledger, comparison, simulation and statistics. |
 | POST /control | Session and version protect replay mutations. A reset must supply a matching prior test_id, symbol, config and start. A stale version returns 409. Pause and note can tolerate a later version in the same session. |
 | POST /connect and GET /feed | A list of instrument keys and a private access token initiate authorisation asynchronously. Poll for actual status, quotes, depth, completed bars and paper account. A successful connect response does not assert a live subscription. |
+| POST /budget | Strict integer capital in whole rupees from 100 to 10000000. Returns a feed with [budget](BUDGET_PLANNER.md) including status, scope, rows, comparisons and expiry. Amounts except capital are paise. No account mutation. |
+| POST /budget/research | Same capital plus dataset name. Returns HISTORICAL, date bounds, provider, digest and daily trials. Never accepts prices or orders. |
 | POST /enable, /disable, /disconnect | Enable takes integer virtual capital in rupees. Disable leaves the feed connected. Disconnect releases the subscription. Neither action closes positions. |
 | POST /emergency-stop | No arguments. Disconnect and disarm, cancel replay orders, persist the stop when an account exists. Unlocking never automatically starts execution. |
 
