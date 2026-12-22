@@ -1,24 +1,26 @@
 # Local installation
 
-Use the review branch until the pull request has been evaluated. Requirements are Git, 64-bit Python 3.12, Node.js 24 and npm. Internet access is needed for package installation and authorised provider requests. No paid AI service, external database or model download is required.
+Requirements are Git, 64-bit Python 3.12, Node.js 24 and npm. Internet access is needed for package installation and authorised provider requests. No paid AI service, external database or model download is required.
 
 ## Windows PowerShell
+
+For a one-time desktop installation and automatic launch at Windows sign-in, double-click `Install-Trading-OS.cmd` after cloning. See [Windows desktop launcher](WINDOWS_DESKTOP.md) for instructions and controls.
 
 For a new checkout run
 
 ```powershell
-git clone --branch feature/autonomous-paper-engine https://github.com/amnas-cubixmet/Trading.git
+git clone https://github.com/amnas-cubixmet/Trading.git
 Set-Location Trading
 .\scripts\setup.ps1
 .\scripts\start.ps1
 ```
 
-For an existing checkout stop services and make a backup first. Preserve any local changes. From the review branch use `git pull --ff-only` and rerun setup after dependency updates. The setup script builds Next.js, initialises the local database and runs Python tests. For following launches run only `.\scripts\start.ps1`. Check health with `.\scripts\doctor.ps1` and stop with `.\scripts\stop.ps1`. Keep the default Windows storage layout.
+For an existing checkout stop services and make a backup first. Preserve any local changes. From your intended branch use `git pull --ff-only` and rerun setup after dependency updates. The setup script builds Next.js, initialises the local database and runs Python tests. For following launches run only `.\scripts\start.ps1`. Check health with `.\scripts\doctor.ps1` and stop with `.\scripts\stop.ps1`. Keep the default Windows storage layout.
 
 ## Linux and macOS
 
 ```sh
-git clone --branch feature/autonomous-paper-engine https://github.com/amnas-cubixmet/Trading.git
+git clone https://github.com/amnas-cubixmet/Trading.git
 cd Trading
 python3.12 -m venv .venv
 . .venv/bin/activate

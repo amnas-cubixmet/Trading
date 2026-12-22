@@ -18,16 +18,18 @@ Compare stocks under Strategies after loading aligned histories and the matching
 
 ## Windows quick start
 
+For one-time installation with a Desktop shortcut and automatic launch at Windows sign-in, clone the main branch, then double-click `Install-Trading-OS.cmd`. See [Windows desktop launcher](docs/WINDOWS_DESKTOP.md) for prerequisites, app-window mode, automatic startup controls and recovery. The launcher never arms paper trading or restores broker credentials.
+
 Use Windows x64 with Python 3.12 and the py launcher, Node.js 24 with npm, and Git. In PowerShell run
 
 ```powershell
-git clone --branch feature/autonomous-paper-engine https://github.com/amnas-cubixmet/Trading.git
+git clone https://github.com/amnas-cubixmet/Trading.git
 Set-Location Trading
 .\scripts\setup.ps1
 .\scripts\start.ps1
 ```
 
-The first command downloads the review branch. For subsequent launches run only the start script from the project root. The UI opens at http://127.0.0.1:3000 and the API runs on http://127.0.0.1:8000 with OpenAPI at /docs. Keep the computer and services awake. Closing the browser leaves the worker active. Pause or use Emergency stop before closing services. Use scripts/doctor.ps1, scripts/backup.ps1 and scripts/stop.ps1 as needed. The stop script terminates the two tracked process trees after checking launch times. Keep the default data directory for the Windows scripts.
+The first command downloads the default branch. For subsequent launches run only the start script from the project root. The UI opens at http://127.0.0.1:3000 and the API runs on http://127.0.0.1:8000 with OpenAPI at /docs. Keep the computer and services awake. Closing the browser leaves the worker active. Pause or use Emergency stop before closing services. Use scripts/doctor.ps1, scripts/backup.ps1 and scripts/stop.ps1 as needed. The stop script terminates the two tracked process trees after checking launch times. Keep the default data directory for the Windows scripts.
 
 On Linux or macOS use the following commands from the repo root. Start the web process in a second terminal.
 
