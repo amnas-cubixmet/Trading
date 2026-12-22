@@ -48,7 +48,10 @@ function Assert-Installed {
 
 function Get-TrackedServices {
     if (-not (Test-Path -LiteralPath 'data\processes.json')) { return }
-    $records = @(Get-Content -LiteralPath 'data\processes.json' -Raw | ConvertFrom-Json)
+    # Windows PowerShell 5.1 emits a JSON array as a single pipeline object.
+    # Assign first, then normalize; wrapping the pipeline directly nests it.
+    $parsed = Get-Content -LiteralPath 'data\processes.json' -Raw | ConvertFrom-Json
+    $records = @($parsed)
     if ($records.Count -ne 2) { throw 'Invalid process record. Inspect it before running scripts\stop.ps1.' }
     foreach ($record in $records) {
         if (-not $record.id -or -not $record.started) { throw 'Invalid process identity.' }
